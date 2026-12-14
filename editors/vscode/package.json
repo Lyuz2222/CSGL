@@ -1,0 +1,35 @@
+{
+  "name": "csgl-snack",
+  "displayName": "CSGL Snack",
+  "description": ".snack 流程文件的语法高亮（CSGL / 休闲小零食通用语言）",
+  "version": "0.1.0",
+  "publisher": "csgl",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "snack",
+        "aliases": [
+          "CSGL Snack",
+          "snack"
+        ],
+        "extensions": [
+          ".snack"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "snack",
+        "scopeName": "source.snack",
+        "path": "./syntaxes/snack.tmLanguage.json"
+      }
+    ]
+  }
+}

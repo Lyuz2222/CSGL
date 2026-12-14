@@ -1,0 +1,74 @@
+{
+  "version": "0.1",
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "start",
+      "x": 80,
+      "y": 40
+    },
+    {
+      "id": "n2",
+      "type": "assign",
+      "x": 80,
+      "y": 120,
+      "var": "score",
+      "expr": "85"
+    },
+    {
+      "id": "n3",
+      "type": "if",
+      "x": 80,
+      "y": 200,
+      "cond": "score >= 60"
+    },
+    {
+      "id": "n4",
+      "type": "print",
+      "x": 20,
+      "y": 320,
+      "expr": "\"及格\""
+    },
+    {
+      "id": "n5",
+      "type": "print",
+      "x": 200,
+      "y": 320,
+      "expr": "\"不及格\""
+    },
+    {
+      "id": "n6",
+      "type": "end",
+      "x": 120,
+      "y": 420
+    }
+  ],
+  "edges": [
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "label": "true"
+    },
+    {
+      "from": "n3",
+      "to": "n5",
+      "label": "false"
+    },
+    {
+      "from": "n4",
+      "to": "n6"
+    },
+    {
+      "from": "n5",
+      "to": "n6"
+    }
+  ]
+}

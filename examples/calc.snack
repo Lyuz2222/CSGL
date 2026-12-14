@@ -1,0 +1,126 @@
+{
+  "version": "0.1",
+  "nodes": [
+    {
+      "id": "n_start",
+      "type": "start",
+      "x": 80,
+      "y": 40
+    },
+    {
+      "id": "n_assign",
+      "type": "assign",
+      "x": 80,
+      "y": 120,
+      "var": "x",
+      "expr": "5"
+    },
+    {
+      "id": "n_if",
+      "type": "if",
+      "x": 80,
+      "y": 200,
+      "cond": "x > 3"
+    },
+    {
+      "id": "n_true",
+      "type": "print",
+      "x": 20,
+      "y": 280,
+      "expr": "\"x 大于 3\""
+    },
+    {
+      "id": "n_false",
+      "type": "print",
+      "x": 160,
+      "y": 280,
+      "expr": "\"x 不大于 3\""
+    },
+    {
+      "id": "n_init",
+      "type": "assign",
+      "x": 80,
+      "y": 360,
+      "var": "i",
+      "expr": "1"
+    },
+    {
+      "id": "n_loop",
+      "type": "loop",
+      "x": 80,
+      "y": 440,
+      "cond": "i <= 3"
+    },
+    {
+      "id": "n_body_print",
+      "type": "print",
+      "x": 20,
+      "y": 520,
+      "expr": "i"
+    },
+    {
+      "id": "n_body_inc",
+      "type": "assign",
+      "x": 20,
+      "y": 600,
+      "var": "i",
+      "expr": "i + 1"
+    },
+    {
+      "id": "n_end",
+      "type": "end",
+      "x": 160,
+      "y": 520
+    }
+  ],
+  "edges": [
+    {
+      "from": "n_start",
+      "to": "n_assign"
+    },
+    {
+      "from": "n_assign",
+      "to": "n_if"
+    },
+    {
+      "from": "n_if",
+      "to": "n_true",
+      "label": "true"
+    },
+    {
+      "from": "n_if",
+      "to": "n_false",
+      "label": "false"
+    },
+    {
+      "from": "n_true",
+      "to": "n_init"
+    },
+    {
+      "from": "n_false",
+      "to": "n_init"
+    },
+    {
+      "from": "n_init",
+      "to": "n_loop"
+    },
+    {
+      "from": "n_loop",
+      "to": "n_body_print",
+      "label": "body"
+    },
+    {
+      "from": "n_loop",
+      "to": "n_end",
+      "label": "exit"
+    },
+    {
+      "from": "n_body_print",
+      "to": "n_body_inc"
+    },
+    {
+      "from": "n_body_inc",
+      "to": "n_loop"
+    }
+  ]
+}

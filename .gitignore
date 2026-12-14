@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / Tauri CLI
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Rust / Tauri
+target/
+src-tauri/target/
+src-tauri/gen/schemas/
+*.rs.bk
+
+# PyInstaller / packaging
+build/
+dist/
+*.spec
+src-tauri/binaries/*.exe
+src-tauri/binaries/*.dll
+src-tauri/binaries/*.pdb
+
+# Windows executables and installers
+*.exe
+*.dll
+*.pdb
+*.d
+*.msi
+*.msix
+*.zip
+*.7z
+*.tar.gz
+
+# Logs / temp
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local-only material (not part of CSGL)
+/答辩材料/
+/sysmon.py
+/跳一跳.html
+/_dino_preview.html
+/一碗面条的重量.txt
+/一碗面条的重量（润色稿）.txt

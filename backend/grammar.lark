@@ -1,0 +1,15 @@
+?start: expr
+?expr: or_expr
+?or_expr: and_expr ("or" and_expr)*
+?and_expr: not_expr ("and" not_expr)*
+?not_expr: "not" not_expr -> not_expr | comparison
+?comparison: sum (("==" | "!=" | ">=" | "<=" | ">" | "<") sum)?
+?sum: term (("+" | "-") term)*
+?term: factor (("*" | "/") factor)*
+?factor: NUMBER | STRING | NAME | "(" expr ")" | func_call
+func_call: NAME "(" [expr ("," expr)*] ")"
+NAME: /[a-zA-Z_\u4e00-\u9fff][a-zA-Z0-9_\u4e00-\u9fff]*/
+STRING: /"[^"]*"/
+NUMBER: /\d+(\.\d+)?/
+%import common.WS
+%ignore WS

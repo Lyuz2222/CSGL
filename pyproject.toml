@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "csgl"
+version = "0.1.0"
+description = "休闲小零食通用语言（CSGL）：流程图即程序的流程式编程语言"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["lark>=1.1"]
+authors = [{ name = "CSGL Contributors" }]
+keywords = ["flowchart", "dsl", "compiler", "python"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Topic :: Software Development :: Compilers",
+]
+
+[project.scripts]
+snack = "backend.main:main"
+
+[tool.setuptools]
+packages = ["backend"]
+
+[tool.setuptools.package-data]
+backend = ["grammar.lark", "web/*.html", "web/*.css", "web/*.js"]

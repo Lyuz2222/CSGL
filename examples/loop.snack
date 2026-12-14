@@ -1,0 +1,75 @@
+{
+  "version": "0.1",
+  "nodes": [
+    {
+      "id": "n_start",
+      "type": "start",
+      "x": 80,
+      "y": 40
+    },
+    {
+      "id": "n_assign",
+      "type": "assign",
+      "x": 80,
+      "y": 120,
+      "var": "n",
+      "expr": "3"
+    },
+    {
+      "id": "n_loop",
+      "type": "loop",
+      "x": 80,
+      "y": 200,
+      "cond": "n > 0"
+    },
+    {
+      "id": "n_print",
+      "type": "print",
+      "x": 20,
+      "y": 280,
+      "expr": "n"
+    },
+    {
+      "id": "n_dec",
+      "type": "assign",
+      "x": 20,
+      "y": 360,
+      "var": "n",
+      "expr": "n - 1"
+    },
+    {
+      "id": "n_end",
+      "type": "end",
+      "x": 160,
+      "y": 280
+    }
+  ],
+  "edges": [
+    {
+      "from": "n_start",
+      "to": "n_assign"
+    },
+    {
+      "from": "n_assign",
+      "to": "n_loop"
+    },
+    {
+      "from": "n_loop",
+      "to": "n_print",
+      "label": "body"
+    },
+    {
+      "from": "n_loop",
+      "to": "n_end",
+      "label": "exit"
+    },
+    {
+      "from": "n_print",
+      "to": "n_dec"
+    },
+    {
+      "from": "n_dec",
+      "to": "n_loop"
+    }
+  ]
+}

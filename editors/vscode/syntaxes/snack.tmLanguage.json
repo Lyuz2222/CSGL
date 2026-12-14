@@ -1,0 +1,47 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "CSGL Snack",
+  "scopeName": "source.snack",
+  "patterns": [
+    { "include": "#type-pair" },
+    { "include": "#label-pair" },
+    { "include": "#property-names" },
+    { "include": "#strings" },
+    { "include": "#numbers" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "type-pair": {
+      "match": "(\"type\")\\s*:\\s*(\"(?:start|end|assign|print|if|loop|call|comment)\")",
+      "captures": {
+        "1": { "name": "support.type.property-name.snack" },
+        "2": { "name": "keyword.control.flow.snack" }
+      }
+    },
+    "label-pair": {
+      "match": "(\"label\")\\s*:\\s*(\"(?:true|false|body|exit)\")",
+      "captures": {
+        "1": { "name": "support.type.property-name.snack" },
+        "2": { "name": "constant.language.snack" }
+      }
+    },
+    "property-names": {
+      "match": "(\"(?:version|nodes|edges|id|type|x|y|expr|var|cond|func|args|text|from|to|label|expr_lines)\")\\s*:",
+      "captures": {
+        "1": { "name": "support.type.property-name.json.snack" }
+      }
+    },
+    "strings": {
+      "match": "\"[^\"]*\"",
+      "name": "string.quoted.double.snack"
+    },
+    "numbers": {
+      "match": "\\b-?\\d+(?:\\.\\d+)?\\b",
+      "name": "constant.numeric.snack"
+    },
+    "punctuation": {
+      "match": "[{}\\[\\],:]",
+      "name": "punctuation.separator.snack"
+    }
+  }
+}
