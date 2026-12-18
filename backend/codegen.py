@@ -16,19 +16,39 @@ from backend.ast_nodes import (
     ASTEdge,
     ASTNode,
     AssignNode,
+    AssertNode,
+    BreakNode,
+    CallFuncNode,
     CallNode,
     CommentNode,
+    ContinueNode,
+    DictCreateNode,
+    DictGetNode,
+    DictHasNode,
+    DictSetNode,
     EndNode,
     Expression,
+    ForRangeNode,
+    FuncDefNode,
     IfNode,
     InputNode,
     ListAppendNode,
+    ListCreateNode,
     ListGetNode,
+    ListLenNode,
+    ListPopNode,
+    ListSetNode,
+    ListSliceNode,
+    ListSortNode,
     LoopNode,
+    MathAdvancedNode,
     MathNode,
     PrintNode,
     Program,
+    ReturnNode,
     StartNode,
+    StringOpNode,
+    TypeConvertNode,
 )
 
 _INDENT_UNIT = "    "
@@ -64,7 +84,8 @@ class CodeGenerator:
         self._statement_count = 0
 
     def generate(self) -> GeneratedCode:
-        """从入口节点生成完整代码。"""
+        """先按名字生成函数定义，再生成主流程。"""
+        self._emit_functions()
         self._emit_from(self.program.entry, frozenset())
         code = "\n".join(self._lines)
         if code:
@@ -87,6 +108,225 @@ class CodeGenerator:
         if method is None:
             raise CodegenError(f"不支持的 AST 节点类型：{type(node).__name__}")
         method(node, stop)
+
+    def _emit_functions(self) -> None:
+        """按函数名/节点 id 的确定性顺序生成所有顶层 def。"""
+        definitions = sorted(
+            (
+                node
+                for node in self.program.nodes.values()
+                if isinstance(node, FuncDefNode)
+            ),
+            key=lambda node: (node.name, node.node_id),
+        )
+        for node in definitions:
+            params = ", ".join(self._var(param) for param in node.params)
+            self.emit(f"def {self._func(node.name)}({params}):", node.node_id)
+            self._indent_level += 1
+            targets = [edge.target for edge in self._successors(node.node_id)]
+            before = self._statement_count
+            if len(targets) == 1:
+                self._emit_from(targets[0], frozenset())
+            if self._statement_count == before:
+                self.emit("pass", node.node_id)
+            self._indent_level -= 1
+
+    def visit_FuncDefNode(self, node: FuncDefNode, stop: frozenset[str]) -> None:
+        """func_def 不应进入主流程。"""
+        raise CodegenError(f"func_def 节点“{node.node_id}”不应进入主流程")
+
+    def visit_ReturnNode(self, node: ReturnNode, stop: frozenset[str]) -> None:
+        """return 节点生成 return 或 return expr，并终止当前路径。"""
+        if node.expr is None:
+            self.emit("return", node.node_id)
+        else:
+            self.emit(f"return {self._expr(node.expr)}", node.node_id)
+
+    def visit_CallFuncNode(self, node: CallFuncNode, stop: frozenset[str]) -> None:
+        """call_func 节点生成函数调用，可选接收返回值。"""
+        args = ", ".join(self._expr(arg) for arg in node.args)
+        call = f"{self._func(node.func)}({args})"
+        prefix = f"{self._var(node.var)} = " if node.var else ""
+        self.emit(f"{prefix}{call}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_ForRangeNode(self, node: ForRangeNode, stop: frozenset[str]) -> None:
+        """for_range 节点生成 for ... in range(...)，随后生成 exit 分支。"""
+        body_target = self._target(node.node_id, "body")
+        exit_target = self._target(node.node_id, "exit")
+        args = [self._expr(node.start), self._expr(node.end)]
+        if node.step is not None:
+            args.append(self._expr(node.step))
+        self.emit(
+            f"for {self._var(node.var)} in range({', '.join(args)}):",
+            node.node_id,
+        )
+        self._indent_level += 1
+        body_stop = stop | {node.node_id}
+        if self._emit_from(body_target, body_stop) == 0:
+            self.emit("pass", node.node_id)
+        self._indent_level -= 1
+        self._emit_from(exit_target, stop)
+
+    def visit_BreakNode(self, node: BreakNode, stop: frozenset[str]) -> None:
+        """break 节点终止当前循环体路径。"""
+        self.emit("break", node.node_id)
+
+    def visit_ContinueNode(self, node: ContinueNode, stop: frozenset[str]) -> None:
+        """continue 节点终止当前迭代路径。"""
+        self.emit("continue", node.node_id)
+
+    def visit_ListCreateNode(self, node: ListCreateNode, stop: frozenset[str]) -> None:
+        """list_create 节点生成列表字面量。"""
+        items = ", ".join(self._expr(item) for item in node.items)
+        self.emit(f"{self._var(node.var)} = [{items}]", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_ListSetNode(self, node: ListSetNode, stop: frozenset[str]) -> None:
+        """list_set 节点生成按下标赋值。"""
+        self.emit(
+            f"{self._var(node.list_name)}[{self._expr(node.index)}] = "
+            f"{self._expr(node.expr)}",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_ListLenNode(self, node: ListLenNode, stop: frozenset[str]) -> None:
+        """list_len 节点生成 len(list)。"""
+        self.emit(
+            f"{self._var(node.var)} = len({self._var(node.list_name)})",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_ListPopNode(self, node: ListPopNode, stop: frozenset[str]) -> None:
+        """list_pop 节点生成 pop() 或 pop(index)。"""
+        call = (
+            f"{self._var(node.list_name)}.pop({self._expr(node.index)})"
+            if node.index is not None
+            else f"{self._var(node.list_name)}.pop()"
+        )
+        prefix = f"{self._var(node.var)} = " if node.var else ""
+        self.emit(f"{prefix}{call}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_ListSortNode(self, node: ListSortNode, stop: frozenset[str]) -> None:
+        """list_sort 节点生成 sort(reverse=...)。"""
+        self.emit(
+            f"{self._var(node.list_name)}.sort(reverse={node.reverse})",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_ListSliceNode(self, node: ListSliceNode, stop: frozenset[str]) -> None:
+        """list_slice 节点生成切片赋值。"""
+        start = self._expr(node.start) if node.start is not None else ""
+        end = self._expr(node.end) if node.end is not None else ""
+        self.emit(
+            f"{self._var(node.var)} = {self._var(node.list_name)}[{start}:{end}]",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_DictCreateNode(self, node: DictCreateNode, stop: frozenset[str]) -> None:
+        """dict_create 节点按数组顺序生成字典字面量。"""
+        entries = ", ".join(
+            f"{self._expr(key)}: {self._expr(value)}"
+            for key, value in node.entries
+        )
+        self.emit(f"{self._var(node.var)} = {{{entries}}}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_DictSetNode(self, node: DictSetNode, stop: frozenset[str]) -> None:
+        """dict_set 节点生成按键赋值。"""
+        self.emit(
+            f"{self._var(node.dict_name)}[{self._expr(node.key)}] = "
+            f"{self._expr(node.value)}",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_DictGetNode(self, node: DictGetNode, stop: frozenset[str]) -> None:
+        """dict_get 节点生成 get() 或下标读取。"""
+        if node.default is None:
+            expression = (
+                f"{self._var(node.dict_name)}[{self._expr(node.key)}]"
+            )
+        else:
+            expression = (
+                f"{self._var(node.dict_name)}.get("
+                f"{self._expr(node.key)}, {self._expr(node.default)})"
+            )
+        self.emit(f"{self._var(node.var)} = {expression}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_DictHasNode(self, node: DictHasNode, stop: frozenset[str]) -> None:
+        """dict_has 节点生成 in 判断。"""
+        self.emit(
+            f"{self._var(node.var)} = {self._expr(node.key)} in "
+            f"{self._var(node.dict_name)}",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_MathAdvancedNode(
+        self, node: MathAdvancedNode, stop: frozenset[str]
+    ) -> None:
+        """math_advanced 节点生成确定性的数学表达式。"""
+        operands = [self._expr(item) for item in node.operands]
+        if node.op == "pow":
+            expression = f"({operands[0]}) ** ({operands[1]})"
+        elif node.op == "floordiv":
+            expression = f"({operands[0]}) // ({operands[1]})"
+        elif node.op == "mod":
+            expression = f"({operands[0]}) % ({operands[1]})"
+        elif node.op == "abs":
+            expression = f"abs({operands[0]})"
+        elif node.op in {"min", "max"}:
+            expression = f"{node.op}({', '.join(operands)})"
+        else:
+            raise CodegenError(f"不支持的实验运算符“{node.op}”")
+        self.emit(f"{self._var(node.var)} = {expression}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_StringOpNode(self, node: StringOpNode, stop: frozenset[str]) -> None:
+        """string_op 节点生成安全的字符串运算。"""
+        left = self._expr(node.left)
+        right = self._expr(node.right) if node.right is not None else None
+        if node.op == "concat":
+            expression = f"({left}) + ({right})"
+        elif node.op in {"upper", "lower", "len"}:
+            expression = f"{node.op}({left})"
+        elif node.op == "slice":
+            expression = f"({left})[0:({right})]"
+        else:
+            raise CodegenError(f"不支持的字符串运算符“{node.op}”")
+        self.emit(f"{self._var(node.var)} = {expression}", node.node_id)
+        self._follow(node.node_id, stop)
+
+    def visit_TypeConvertNode(
+        self, node: TypeConvertNode, stop: frozenset[str]
+    ) -> None:
+        """type_convert 节点生成 int/float/str/bool 转换。"""
+        if node.target not in {"int", "float", "str", "bool"}:
+            raise CodegenError(f"不支持的类型转换“{node.target}”")
+        self.emit(
+            f"{self._var(node.var)} = {node.target}({self._expr(node.expr)})",
+            node.node_id,
+        )
+        self._follow(node.node_id, stop)
+
+    def visit_AssertNode(self, node: AssertNode, stop: frozenset[str]) -> None:
+        """assert_node 节点生成 assert 语句。"""
+        condition = self._expr(node.cond)
+        if node.message:
+            self.emit(
+                f"assert {condition}, {self._string(node.message)}",
+                node.node_id,
+            )
+        else:
+            self.emit(f"assert {condition}", node.node_id)
+        self._follow(node.node_id, stop)
 
     def visit_StartNode(self, node: StartNode, stop: frozenset[str]) -> None:
         """start 节点不产生语句，直接进入后继。"""

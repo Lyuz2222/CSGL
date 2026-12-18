@@ -124,6 +124,188 @@ class CommentNode(ASTNode):
 
 
 @dataclass(frozen=True)
+class FuncDefNode(ASTNode):
+    """自定义函数定义节点。"""
+
+    name: str
+    params: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ReturnNode(ASTNode):
+    """函数返回节点；空表达式表示 return None。"""
+
+    expr: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class CallFuncNode(ASTNode):
+    """调用自定义函数，可选接收返回值。"""
+
+    func: str
+    args: tuple[Expression, ...] = ()
+    var: str | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class ForRangeNode(ASTNode):
+    """range 循环节点，出边为 body/exit。"""
+
+    var: str
+    start: Expression
+    end: Expression
+    step: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class BreakNode(ASTNode):
+    """跳出最近一层循环。"""
+
+
+@dataclass(frozen=True)
+class ContinueNode(ASTNode):
+    """进入最近一层循环的下一次迭代。"""
+
+
+@dataclass(frozen=True)
+class ListCreateNode(ASTNode):
+    """创建列表字面量。"""
+
+    var: str
+    items: tuple[Expression, ...] = ()
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class ListSetNode(ASTNode):
+    """按下标写入列表。"""
+
+    list_name: str
+    index: Expression
+    expr: Expression
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class ListLenNode(ASTNode):
+    """读取列表长度。"""
+
+    var: str
+    list_name: str
+
+
+@dataclass(frozen=True)
+class ListPopNode(ASTNode):
+    """弹出列表元素。"""
+
+    list_name: str
+    var: str | None = None
+    index: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class ListSortNode(ASTNode):
+    """对列表原地排序。"""
+
+    list_name: str
+    reverse: bool = False
+
+
+@dataclass(frozen=True)
+class ListSliceNode(ASTNode):
+    """切片列表。"""
+
+    var: str
+    list_name: str
+    start: Expression | None = None
+    end: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class DictCreateNode(ASTNode):
+    """创建字典，条目保持数组顺序。"""
+
+    var: str
+    entries: tuple[tuple[Expression, Expression], ...] = ()
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class DictSetNode(ASTNode):
+    """写入字典键值。"""
+
+    dict_name: str
+    key: Expression
+    value: Expression
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class DictGetNode(ASTNode):
+    """读取字典键，可选默认值。"""
+
+    var: str
+    dict_name: str
+    key: Expression
+    default: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class DictHasNode(ASTNode):
+    """判断字典是否包含键。"""
+
+    var: str
+    dict_name: str
+    key: Expression
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class MathAdvancedNode(ASTNode):
+    """实验性多操作数运算。"""
+
+    var: str
+    op: str
+    operands: tuple[Expression, ...] = ()
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class StringOpNode(ASTNode):
+    """实验性字符串运算。"""
+
+    var: str
+    op: str
+    left: Expression
+    right: Expression | None = None
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class TypeConvertNode(ASTNode):
+    """显式类型转换。"""
+
+    var: str
+    target: str
+    expr: Expression
+    expr_lines: int = 1
+
+
+@dataclass(frozen=True)
+class AssertNode(ASTNode):
+    """断言节点。"""
+
+    cond: Expression
+    message: str | None = None
+
+
+@dataclass(frozen=True)
 class ASTEdge:
     """AST 中的一条有向边。"""
 

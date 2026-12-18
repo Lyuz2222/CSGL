@@ -78,6 +78,10 @@ class SidecarHandler(CSGLRequestHandler):
             self._handle_run_request()
         elif path == "/api/codegen":
             self._handle_codegen_request()
+        elif path == "/api/gral/export":
+            self._handle_gral_export()
+        elif path == "/api/gral/import":
+            self._handle_gral_import()
         else:
             self._send_json(
                 404,

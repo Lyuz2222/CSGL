@@ -6,6 +6,7 @@ validate_flow() 始终返回结构化的错误列表，不抛裸异常；每条�
 
 from __future__ import annotations
 
+import keyword
 from collections import deque
 from dataclasses import dataclass
 from typing import Any, Mapping
@@ -26,7 +27,32 @@ NODE_TYPES: dict[str, tuple[str, ...]] = {
     "math": ("var", "left", "op", "right"),
     "list_append": ("list_name", "value"),
     "list_get": ("list_name", "index", "var"),
+    "func_def": ("name",),
+    "return": (),
+    "call_func": ("func",),
+    "for_range": ("var", "start", "end"),
+    "break_node": (),
+    "continue_node": (),
+    "list_create": ("var",),
+    "list_set": ("list_name", "index", "expr"),
+    "list_len": ("var", "list_name"),
+    "list_pop": ("list_name",),
+    "list_sort": ("list_name",),
+    "list_slice": ("var", "list_name"),
+    "dict_create": ("var",),
+    "dict_set": ("dict_name", "key_expr", "value_expr"),
+    "dict_get": ("var", "dict_name", "key_expr"),
+    "dict_has": ("var", "dict_name", "key_expr"),
+    "math_advanced": ("var", "op"),
+    "string_op": ("var", "op", "left"),
+    "type_convert": ("var", "target", "expr"),
+    "assert_node": ("cond",),
 }
+
+_MATH_ADVANCED_OPS = frozenset({"pow", "floordiv", "mod", "abs", "min", "max"})
+_STRING_OPS = frozenset({"concat", "upper", "lower", "len", "slice"})
+_TYPE_TARGETS = frozenset({"int", "float", "str", "bool"})
+_TERMINATORS = frozenset({"return", "break_node", "continue_node"})
 
 _MATH_OPS = frozenset({"+", "-", "*", "/", "%"})
 
@@ -58,6 +84,8 @@ def validate_flow(flow: Mapping[str, Any]) -> list[ValidationIssue]:
     outgoing, incoming = _collect_edges(flow, node_by_id, issues)
     _validate_starts(node_by_id, issues)
     _validate_outgoing(node_by_id, outgoing, incoming, issues)
+    _validate_functions(node_by_id, outgoing, incoming, issues)
+    _validate_loop_membership(node_by_id, outgoing, incoming, issues)
     _validate_reachability(node_by_id, outgoing, issues)
 
     issues.sort(key=lambda issue: (issue.node_id, issue.code, issue.message))
@@ -89,6 +117,29 @@ def _validate_node_fields(
 ) -> None:
     """检查节点类型、必需字段与字段类型。"""
     node_type = node.get("type")
+    if node_type in config.FUNCTION_NODE_TYPES and not config.allows_functions():
+        issues.append(
+            ValidationIssue(
+                node_id,
+                "MODE_UNSUPPORTED_FUNCTION",
+                "教育版不支持自定义函数，请使用标准版",
+            )
+        )
+        return
+    if node_type in config.EXPERIMENTAL_NODE_TYPES and not config.allows_experimental_nodes():
+        message = (
+            "教育版不支持该实验性节点"
+            if config.is_edu()
+            else "标准版不支持实验性节点，请使用实验版"
+        )
+        issues.append(
+            ValidationIssue(
+                node_id,
+                "MODE_UNSUPPORTED_EXPERIMENTAL",
+                message,
+            )
+        )
+        return
     if config.is_edu() and node_type in config.EDU_BLOCKED_NODE_TYPES:
         issues.append(
             ValidationIssue(
@@ -139,6 +190,165 @@ def _validate_node_fields(
                     node_id,
                     "INVALID_FIELD",
                     f"节点“{node_id}”的 op 必须是 + - * / % 之一",
+                )
+            )
+
+    if node_type == "func_def":
+        name = node.get("name")
+        if isinstance(name, str) and (
+            not name.isidentifier() or keyword.iskeyword(name)
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"函数名“{name}”不是合法标识符",
+                )
+            )
+        params = node.get("params", [])
+        if not isinstance(params, list) or any(
+            not isinstance(param, str) for param in params
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 params 必须是字符串数组",
+                )
+            )
+        elif len(set(params)) != len(params) or any(
+            not param.isidentifier() or keyword.iskeyword(param)
+            for param in params
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 params 必须是唯一合法标识符",
+                )
+            )
+
+    if node_type == "call_func":
+        args = node.get("args", [])
+        if not isinstance(args, list) or any(
+            not isinstance(arg, str) for arg in args
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 args 必须是字符串数组",
+                )
+            )
+
+    if node_type in {"list_create"}:
+        items = node.get("items", [])
+        if not isinstance(items, list) or any(
+            not isinstance(item, str) for item in items
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 items 必须是字符串数组",
+                )
+            )
+
+    if node_type == "list_sort":
+        reverse = node.get("reverse", False)
+        if not isinstance(reverse, bool):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 reverse 必须是布尔值",
+                )
+            )
+
+    if node_type == "dict_create":
+        entries = node.get("entries", [])
+        valid = isinstance(entries, list) and all(
+            isinstance(entry, dict)
+            and isinstance(entry.get("key_expr"), str)
+            and isinstance(entry.get("value_expr"), str)
+            for entry in entries
+        )
+        if not valid:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 entries 必须是 key_expr/value_expr 数组",
+                )
+            )
+
+    if node_type == "math_advanced":
+        op = node.get("op")
+        if isinstance(op, str) and op not in _MATH_ADVANCED_OPS:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 op 必须是 pow/floordiv/mod/abs/min/max 之一",
+                )
+            )
+        operands = node.get("operands", [])
+        if not isinstance(operands, list) or any(
+            not isinstance(item, str) for item in operands
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 operands 必须是字符串数组",
+                )
+            )
+        elif isinstance(op, str):
+            expected = {"abs": 1, "pow": 2, "floordiv": 2, "mod": 2}
+            if op in expected and len(operands) != expected[op]:
+                issues.append(
+                    ValidationIssue(
+                        node_id,
+                        "INVALID_FIELD",
+                        f"节点“{node_id}”的 {op} 需要 {expected[op]} 个操作数",
+                    )
+                )
+            if op in {"min", "max"} and len(operands) < 1:
+                issues.append(
+                    ValidationIssue(
+                        node_id,
+                        "INVALID_FIELD",
+                        f"节点“{node_id}”的 {op} 至少需要 1 个操作数",
+                    )
+                )
+
+    if node_type == "string_op":
+        op = node.get("op")
+        if isinstance(op, str) and op not in _STRING_OPS:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 op 必须是 concat/upper/lower/len/slice 之一",
+                )
+            )
+        if op in {"concat", "slice"} and not node.get("right"):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "MISSING_FIELD",
+                    f"节点“{node_id}”的 {op} 操作缺少 right 表达式",
+                )
+            )
+
+    if node_type == "type_convert":
+        target = node.get("target")
+        if isinstance(target, str) and target not in _TYPE_TARGETS:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "INVALID_FIELD",
+                    f"节点“{node_id}”的 target 必须是 int/float/str/bool 之一",
                 )
             )
 
@@ -221,6 +431,11 @@ def _validate_outgoing(
     issues: list[ValidationIssue],
 ) -> None:
     """检查死端、if 分支标记、loop 分支与回边、end 出边。"""
+    terminators = {
+        node_id
+        for node_id, node in node_by_id.items()
+        if node.get("type") in _TERMINATORS
+    }
     for node_id, node in node_by_id.items():
         node_type = node.get("type")
         edges = outgoing[node_id]
@@ -238,6 +453,17 @@ def _validate_outgoing(
             continue
 
         if node_type in _NON_EXECUTABLE:
+            continue
+
+        if node_type in _TERMINATORS:
+            if edges:
+                issues.append(
+                    ValidationIssue(
+                        node_id,
+                        "TERMINATOR_HAS_OUTGOING",
+                        f"{node_type} 节点“{node_id}”不允许有出边",
+                    )
+                )
             continue
 
         if not edges:
@@ -269,14 +495,14 @@ def _validate_outgoing(
                     )
                 )
 
-        if node_type == "loop":
+        if node_type in {"loop", "for_range"}:
             for label in ("body", "exit"):
                 if labels.count(label) != 1:
                     issues.append(
                         ValidationIssue(
                             node_id,
                             "LOOP_MISSING_BRANCH",
-                            f"loop 节点“{node_id}”必须恰有一条 label 为 {label} 的出边",
+                            f"{node_type} 节点“{node_id}”必须恰有一条 label 为 {label} 的出边",
                         )
                     )
             body_targets = [target for target, label in edges if label == "body"]
@@ -285,7 +511,7 @@ def _validate_outgoing(
                     ValidationIssue(
                         node_id,
                         "LOOP_MISSING_BACK_EDGE",
-                        f"loop 节点“{node_id}”的 body 分支没有回到自身的回边",
+                        f"{node_type} 节点“{node_id}”的 body 分支没有回到自身的回边",
                     )
                 )
             exit_targets = [target for target, label in edges if label == "exit"]
@@ -297,7 +523,137 @@ def _validate_outgoing(
                     outgoing,
                     incoming,
                     issues,
+                    terminators,
                 )
+
+
+def _function_owned_nodes(
+    node_by_id: Mapping[str, Mapping[str, Any]],
+    outgoing: Mapping[str, list[tuple[str, str | None]]],
+) -> set[str]:
+    """返回 func_def 自身及其函数体可达节点。"""
+    owned: set[str] = set()
+    for node_id, node in node_by_id.items():
+        if node.get("type") != "func_def":
+            continue
+        owned.add(node_id)
+        for target, _label in outgoing.get(node_id, []):
+            owned |= _reachable_from(target, outgoing)
+    return owned
+
+
+def _validate_functions(
+    node_by_id: Mapping[str, Mapping[str, Any]],
+    outgoing: Mapping[str, list[tuple[str, str | None]]],
+    incoming: Mapping[str, list[str]],
+    issues: list[ValidationIssue],
+) -> None:
+    """校验函数定义、返回位置、调用与参数数量。"""
+    definitions = {
+        node_id: node
+        for node_id, node in node_by_id.items()
+        if node.get("type") == "func_def"
+    }
+    by_name: dict[str, str] = {}
+    for node_id, node in sorted(definitions.items()):
+        name = node.get("name")
+        if isinstance(name, str):
+            if name in by_name:
+                issues.append(
+                    ValidationIssue(
+                        node_id,
+                        "DUPLICATE_FUNCTION",
+                        f"函数名“{name}”重复",
+                    )
+                )
+            else:
+                by_name[name] = node_id
+        if incoming.get(node_id):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "FUNC_DEF_HAS_INCOMING",
+                    f"func_def 节点“{node_id}”不允许有入边",
+                )
+            )
+        if len(outgoing.get(node_id, [])) != 1:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "FUNC_DEF_BODY",
+                    f"func_def 节点“{node_id}”必须恰有一条进入函数体的出边",
+                )
+            )
+
+    owned = _function_owned_nodes(node_by_id, outgoing)
+    for node_id, node in node_by_id.items():
+        if node.get("type") == "return" and node_id not in owned:
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "RETURN_OUTSIDE_FUNCTION",
+                    "return 节点只能出现在函数体内",
+                )
+            )
+        if node.get("type") == "call_func":
+            func = node.get("func")
+            if func not in by_name:
+                issues.append(
+                    ValidationIssue(
+                        node_id,
+                        "UNDEFINED_FUNCTION",
+                        f"调用了未定义的函数“{func}”",
+                    )
+                )
+            else:
+                definition = node_by_id[by_name[func]]
+                params = definition.get("params", [])
+                args = node.get("args", [])
+                if (
+                    isinstance(params, list)
+                    and isinstance(args, list)
+                    and len(params) != len(args)
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            node_id,
+                            "ARGUMENT_COUNT_MISMATCH",
+                            f"函数“{func}”需要 {len(params)} 个参数，但传入了 {len(args)} 个",
+                        )
+                    )
+
+
+def _validate_loop_membership(
+    node_by_id: Mapping[str, Mapping[str, Any]],
+    outgoing: Mapping[str, list[tuple[str, str | None]]],
+    incoming: Mapping[str, list[str]],
+    issues: list[ValidationIssue],
+) -> None:
+    """确保 break/continue 位于某个循环体内。"""
+    body_forward: set[str] = set()
+    for node_id, node in node_by_id.items():
+        if node.get("type") not in {"loop", "for_range"}:
+            continue
+        edges = outgoing.get(node_id, [])
+        body_targets = [target for target, label in edges if label == "body"]
+        exit_targets = [target for target, label in edges if label == "exit"]
+        if not body_targets or not exit_targets:
+            continue
+        boundary = {node_id, exit_targets[0]}
+        body_forward |= _reachable_avoiding(body_targets[0], boundary, outgoing)
+
+    for node_id, node in node_by_id.items():
+        if (
+            node.get("type") in {"break_node", "continue_node"}
+            and node_id not in body_forward
+        ):
+            issues.append(
+                ValidationIssue(
+                    node_id,
+                    "LOOP_CONTROL_OUTSIDE_LOOP",
+                    f"{node.get('type')} 节点“{node_id}”只能出现在循环体内",
+                )
+            )
 
 
 def _validate_reachability(
@@ -312,8 +668,11 @@ def _validate_reachability(
     if not starts:
         return
     reachable = _reachable_from(starts[0], outgoing)
+    owned = _function_owned_nodes(node_by_id, outgoing)
     for node_id, node in node_by_id.items():
         if node.get("type") in _NON_EXECUTABLE:
+            continue
+        if node_id in owned:
             continue
         if node_id not in reachable:
             issues.append(
@@ -356,6 +715,7 @@ def _validate_loop_body(
     outgoing: Mapping[str, list[tuple[str, str | None]]],
     incoming: Mapping[str, list[str]],
     issues: list[ValidationIssue],
+    terminators: set[str],
 ) -> None:
     """禁止循环体内部绕过 loop 的 exit 出边直接连到循环体外部。"""
     boundary = {loop_id, exit_target}
@@ -366,7 +726,7 @@ def _validate_loop_body(
     reported: set[tuple[str, str]] = set()
     for node_id in sorted(body_nodes):
         for target, _label in outgoing.get(node_id, []):
-            if target in body_nodes or target == loop_id:
+            if target in body_nodes or target == loop_id or target in terminators:
                 continue
             if (node_id, target) in reported:
                 continue

@@ -70,10 +70,31 @@ h2 {
   margin: 0 0 12px;
 }
 
+.palette-section {
+  margin-bottom: 14px;
+}
+
 .palette-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.palette-item.experimental {
+  border-style: dashed;
+  color: #a31f1f;
+}
+
+.node.experimental .shape {
+  stroke-dasharray: 6 4;
+}
+
+.node.experimental .node-type {
+  fill: #a31f1f;
+}
+
+.node.function-node .shape {
+  stroke: #6a1b9a;
 }
 
 button,
@@ -121,6 +142,75 @@ button.danger {
 
 #delete-node-button {
   margin-top: 10px;
+}
+
+.history-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.history-buttons button {
+  flex: 1;
+  width: auto;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.input-modal {
+  align-items: center;
+  background: rgba(16, 22, 29, 0.35);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 30;
+}
+
+.input-modal[hidden] {
+  display: none;
+}
+
+.input-dialog {
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(16, 22, 29, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 420px;
+  padding: 16px;
+  width: 100%;
+}
+
+.input-dialog h2 {
+  margin: 0;
+}
+
+.input-prompt {
+  font-weight: 600;
+  margin: 0;
+}
+
+#input-field {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  padding: 8px 10px;
+}
+
+.input-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.input-actions button {
+  width: auto;
 }
 
 #canvas-wrap {
@@ -171,6 +261,53 @@ button.danger {
 .mode-experimental {
   background: #fde7e7;
   color: #a31f1f;
+}
+
+.placement-hint {
+  background: #fff8e1;
+  border: 1px solid #f0d58a;
+  border-radius: 999px;
+  color: #7a5a00;
+  font-size: 12px;
+  left: 50%;
+  padding: 6px 14px;
+  pointer-events: none;
+  position: absolute;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 5;
+}
+
+.placement-hint[hidden] {
+  display: none;
+}
+
+.node.preview .shape {
+  opacity: 0.45;
+  stroke-dasharray: 6 4;
+}
+
+.edge.selected {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.edge-hit {
+  cursor: pointer;
+  fill: none;
+  pointer-events: stroke;
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.choice-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice-options button {
+  width: auto;
 }
 
 #canvas.panning {
@@ -311,6 +448,10 @@ button.danger {
   font: inherit;
   min-width: 0;
   padding: 3px 6px;
+}
+
+.prop-input.invalid {
+  border-color: var(--danger);
 }
 
 .output {

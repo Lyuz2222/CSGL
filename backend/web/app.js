@@ -21,6 +21,26 @@ const NODE_TYPES = {
   math: { label: "运算", fields: ["var", "left", "op", "right"] },
   list_append: { label: "列表追加", fields: ["list_name", "value"] },
   list_get: { label: "列表取值", fields: ["list_name", "index", "var"] },
+  func_def: { label: "函数定义", fields: ["name", "params"] },
+  return: { label: "返回", fields: ["expr"] },
+  call_func: { label: "函数调用", fields: ["func", "args", "var"] },
+  for_range: { label: "计数循环", fields: ["var", "start", "end", "step"] },
+  break_node: { label: "跳出循环", fields: [] },
+  continue_node: { label: "继续下一次", fields: [] },
+  list_create: { label: "创建列表", fields: ["var", "items"] },
+  list_set: { label: "列表写入", fields: ["list_name", "index", "expr"] },
+  list_len: { label: "列表长度", fields: ["var", "list_name"] },
+  list_pop: { label: "列表弹出", fields: ["var", "list_name", "index"] },
+  list_sort: { label: "列表排序", fields: ["list_name", "reverse"] },
+  list_slice: { label: "列表切片", fields: ["var", "list_name", "start", "end"] },
+  dict_create: { label: "创建字典", fields: ["var", "entries"] },
+  dict_set: { label: "字典写入", fields: ["dict_name", "key_expr", "value_expr"] },
+  dict_get: { label: "字典取值", fields: ["var", "dict_name", "key_expr", "default"] },
+  dict_has: { label: "字典判断", fields: ["var", "dict_name", "key_expr"] },
+  math_advanced: { label: "高级运算", fields: ["var", "op", "operands"] },
+  string_op: { label: "字符串运算", fields: ["var", "op", "left", "right"] },
+  type_convert: { label: "类型转换", fields: ["var", "target", "expr"] },
+  assert_node: { label: "断言", fields: ["cond", "message"] },
 };
 
 const DEFAULT_FIELDS = {
@@ -34,6 +54,34 @@ const DEFAULT_FIELDS = {
   math: { var: "total", left: "a", op: "+", right: "b" },
   list_append: { list_name: "items", value: '"apple"' },
   list_get: { list_name: "items", index: "0", var: "first" },
+  func_def: { name: "add", params: ["a", "b"] },
+  return: { expr: "a + b" },
+  call_func: { func: "add", args: ["1", "2"], var: "result" },
+  for_range: { var: "i", start: "0", end: "5", step: "" },
+  break_node: {},
+  continue_node: {},
+  list_create: { var: "items", items: ["1", "2"] },
+  list_set: { list_name: "items", index: "0", expr: "9" },
+  list_len: { var: "count", list_name: "items" },
+  list_pop: { var: "last", list_name: "items", index: "" },
+  list_sort: { list_name: "items", reverse: false },
+  list_slice: { var: "part", list_name: "items", start: "0", end: "2" },
+  dict_create: {
+    var: "scores",
+    entries: [{ key_expr: '"math"', value_expr: "90" }],
+  },
+  dict_set: { dict_name: "scores", key_expr: '"english"', value_expr: "85" },
+  dict_get: {
+    var: "score",
+    dict_name: "scores",
+    key_expr: '"math"',
+    default: "0",
+  },
+  dict_has: { var: "has_math", dict_name: "scores", key_expr: '"math"' },
+  math_advanced: { var: "value", op: "pow", operands: ["2", "3"] },
+  string_op: { var: "text", op: "upper", left: '"hello"', right: "" },
+  type_convert: { var: "number", target: "int", expr: '"42"' },
+  assert_node: { cond: "score >= 60", message: "成绩必须及格" },
 };
 
 // 这个 state 就是 .snack 的内存形态：version / nodes / edges。
@@ -44,9 +92,12 @@ const state = {
 };
 
 let selectedId = null;
+let selectedEdgeIndex = null;
 let errorNodeId = null;
-let drag = null;
 let connection = null;
+let placementType = null;
+let previewPoint = null;
+let previewElement = null;
 let pan = null;
 let touchGesture = null;
 let singleTouch = null;
@@ -57,12 +108,30 @@ let codegenResult = null;
 let codeLineElements = [];
 let codeModalOpen = false;
 let appMode = "standard";
+const HISTORY_LIMIT = 100;
+let undoStack = [];
+let redoStack = [];
+let inputResolver = null;
 
 const MODE_META = {
   standard: { label: "💻 标准版", className: "mode-standard" },
   edu: { label: "🎓 教育版", className: "mode-edu" },
   experimental: { label: "🧪 实验版 (可能不稳定)", className: "mode-experimental" },
 };
+
+const CAPABILITIES = {
+  standard: { functions: true, experimental: false, gral: true },
+  edu: { functions: false, experimental: false, gral: false },
+  experimental: { functions: true, experimental: true, gral: true },
+};
+
+const FUNCTION_NODE_TYPES = new Set(["func_def", "return", "call_func"]);
+const EXPERIMENTAL_NODE_TYPES = new Set([
+  "for_range", "break_node", "continue_node",
+  "list_create", "list_set", "list_len", "list_pop", "list_sort", "list_slice",
+  "dict_create", "dict_set", "dict_get", "dict_has",
+  "math_advanced", "string_op", "type_convert", "assert_node",
+]);
 // 跨 render 保留的双击检测状态：{ id, time }。
 let lastNodeClick = { id: null, time: 0 };
 const nodeElements = new Map();
@@ -93,6 +162,17 @@ const codeLines = document.getElementById("code-lines");
 const codeClose = document.getElementById("code-close");
 const codeButton = document.getElementById("code-button");
 const modeBadge = document.getElementById("mode-badge");
+const inputModal = document.getElementById("input-modal");
+const inputPrompt = document.getElementById("input-prompt");
+const inputNodeInfo = document.getElementById("input-node");
+const inputField = document.getElementById("input-field");
+const inputConfirm = document.getElementById("input-confirm");
+const inputCancel = document.getElementById("input-cancel");
+const placementHint = document.getElementById("placement-hint");
+const choiceModal = document.getElementById("choice-modal");
+const choiceTitle = document.getElementById("choice-title");
+const choiceOptions = document.getElementById("choice-options");
+const deleteNodeButton = document.getElementById("delete-node-button");
 
 function svgEl(tag, attributes = {}) {
   const element = document.createElementNS(SVG_NS, tag);
@@ -333,8 +413,9 @@ function startSingleTouch(event) {
 
   const target = event.target;
   const group = target.closest ? target.closest("[data-node-id]") : null;
-  const node = group ? getNode(group.getAttribute("data-node-id")) : null;
-  const startWorld = clientToWorld(touch.clientX, touch.clientY);
+  const edgeElement = target.closest
+    ? target.closest("[data-edge-index]")
+    : null;
   const now = performance.now();
   singleTouch = {
     mode: "pending",
@@ -345,11 +426,10 @@ function startSingleTouch(event) {
     lastTime: now,
     velocityX: 0,
     velocityY: 0,
-    borderSide: node ? borderSideAt(node, startWorld) : null,
-    node,
-    startWorld,
-    nodeStartX: node ? node.x : 0,
-    nodeStartY: node ? node.y : 0,
+    node: group ? getNode(group.getAttribute("data-node-id")) : null,
+    edgeIndex: edgeElement
+      ? Number(edgeElement.getAttribute("data-edge-index"))
+      : null,
     panOriginX: view.x,
     panOriginY: view.y,
   };
@@ -372,17 +452,12 @@ function moveSingleTouch(event) {
   event.preventDefault();
 
   if (singleTouch.mode === "pending") {
-    if (singleTouch.borderSide && singleTouch.node) {
-      singleTouch.mode = "connect";
-      startConnection(singleTouch.node.id, singleTouch.borderSide);
-    } else if (singleTouch.node) {
-      singleTouch.mode = "drag";
-      selectedId = singleTouch.node.id;
-      errorNodeId = null;
-      render();
+    if (singleTouch.node || singleTouch.edgeIndex !== null) {
+      singleTouch.mode = "ignore";
     } else {
       singleTouch.mode = "pan";
       selectedId = null;
+      selectedEdgeIndex = null;
       errorNodeId = null;
       render();
       svg.classList.add("panning");
@@ -397,23 +472,10 @@ function moveSingleTouch(event) {
   singleTouch.lastY = touch.clientY;
   singleTouch.lastTime = now;
 
-  if (singleTouch.mode === "drag") {
-    const world = clientToWorld(touch.clientX, touch.clientY);
-    singleTouch.node.x = Math.max(
-      0,
-      singleTouch.nodeStartX + world.x - singleTouch.startWorld.x,
-    );
-    singleTouch.node.y = Math.max(
-      0,
-      singleTouch.nodeStartY + world.y - singleTouch.startWorld.y,
-    );
-    render();
-  } else if (singleTouch.mode === "pan") {
+  if (singleTouch.mode === "pan") {
     view.x = singleTouch.panOriginX + dx;
     view.y = singleTouch.panOriginY + dy;
     applyView();
-  } else if (singleTouch.mode === "connect") {
-    updateConnection(clientToWorld(touch.clientX, touch.clientY));
   }
 }
 
@@ -422,25 +484,34 @@ function moveSingleTouch(event) {
  * @param {TouchEvent} event
  * @returns {void}
  */
-function endSingleTouch(event) {
+function endSingleTouch() {
   if (!singleTouch) return;
   const action = singleTouch;
   singleTouch = null;
-  const touch = event.changedTouches && event.changedTouches[0];
 
-  if (action.mode === "connect") {
-    finishConnection(touch);
-  } else if (action.mode === "pan") {
+  if (action.mode === "pan") {
     svg.classList.remove("panning");
     if (performance.now() - action.lastTime < 100) {
       startInertia(action.velocityX, action.velocityY);
     }
+  } else if (action.mode === "pending") {
+    if (action.node) {
+      selectedId = action.node.id;
+      selectedEdgeIndex = null;
+    } else if (action.edgeIndex !== null) {
+      selectedEdgeIndex = action.edgeIndex;
+      selectedId = null;
+    } else {
+      selectedId = null;
+      selectedEdgeIndex = null;
+    }
+    errorNodeId = null;
+    render();
   }
 }
 
 function cancelSingleTouch() {
   if (!singleTouch) return;
-  if (singleTouch.mode === "connect") cancelConnection();
   svg.classList.remove("panning");
   singleTouch = null;
 }
@@ -488,7 +559,7 @@ function handleTouchMove(event) {
  */
 function handleTouchEnd(event) {
   if (event.touches.length === 0) {
-    if (singleTouch) endSingleTouch(event);
+    if (singleTouch) endSingleTouch();
     touchGesture = null;
     multiTouchActive = false;
     return;
@@ -801,8 +872,69 @@ function nodeSummary(node) {
     summary = `${text(node.list_name)}.append(${text(node.value)})`;
   } else if (node.type === "list_get") {
     summary = `${text(node.var)} = ${text(node.list_name)}[${text(node.index)}]`;
+  } else if (node.type === "func_def") {
+    summary = `def ${text(node.name)}(${(node.params || []).join(", ")})`;
+  } else if (node.type === "return") {
+    summary = node.expr ? `return ${text(node.expr)}` : "return";
+  } else if (node.type === "call_func") {
+    const call = `${text(node.func)}(${(node.args || []).join(", ")})`;
+    summary = node.var ? `${text(node.var)} = ${call}` : call;
+  } else if (node.type === "for_range") {
+    summary = `for ${text(node.var)} in range(...)`;
+  } else if (node.type === "break_node") {
+    summary = "break";
+  } else if (node.type === "continue_node") {
+    summary = "continue";
+  } else if (node.type === "list_create") {
+    summary = `${text(node.var)} = [${(node.items || []).join(", ")}]`;
+  } else if (node.type === "list_set") {
+    summary = `${text(node.list_name)}[${text(node.index)}] = ${text(node.expr)}`;
+  } else if (node.type === "list_len") {
+    summary = `${text(node.var)} = len(${text(node.list_name)})`;
+  } else if (node.type === "list_pop") {
+    summary = `${text(node.var) ? `${text(node.var)} = ` : ""}${text(node.list_name)}.pop()`;
+  } else if (node.type === "list_sort") {
+    summary = `${text(node.list_name)}.sort()`;
+  } else if (node.type === "list_slice") {
+    summary = `${text(node.var)} = ${text(node.list_name)}[...]`;
+  } else if (node.type === "dict_create") {
+    summary = `${text(node.var)} = {${(node.entries || []).length} 项}`;
+  } else if (node.type === "dict_set") {
+    summary = `${text(node.dict_name)}[${text(node.key_expr)}] = ${text(node.value_expr)}`;
+  } else if (node.type === "dict_get") {
+    summary = `${text(node.var)} = ${text(node.dict_name)}[${text(node.key_expr)}]`;
+  } else if (node.type === "dict_has") {
+    summary = `${text(node.var)} = ${text(node.key_expr)} in ${text(node.dict_name)}`;
+  } else if (node.type === "math_advanced") {
+    summary = `${text(node.var)} = ${text(node.op)}(${(node.operands || []).join(", ")})`;
+  } else if (node.type === "string_op") {
+    summary = `${text(node.var)} = ${text(node.op)}(${text(node.left)})`;
+  } else if (node.type === "type_convert") {
+    summary = `${text(node.var)} = ${text(node.target)}(${text(node.expr)})`;
+  } else if (node.type === "assert_node") {
+    summary = `assert ${text(node.cond)}`;
   }
   return truncate(summary, 18);
+}
+
+/** 在指定世界坐标插入节点。 */
+function insertNode(type, x, y) {
+  pushHistory();
+  const defaults = DEFAULT_FIELDS[type] || {};
+  const node = {
+    id: nextNodeId(),
+    type,
+    x: Math.max(0, x),
+    y: Math.max(0, y),
+    ...defaults,
+  };
+  if (Array.isArray(node.args)) node.args = [...node.args];
+  state.nodes.push(node);
+  selectedId = node.id;
+  selectedEdgeIndex = null;
+  errorNodeId = null;
+  render();
+  return node;
 }
 
 function addNode(type) {
@@ -812,72 +944,156 @@ function addNode(type) {
     rect.left + rect.width / 2,
     rect.top + rect.height / 2,
   );
-  const node = {
-    id: nextNodeId(),
+  return insertNode(
     type,
-    x: Math.max(0, center.x - 75 + (state.nodes.length % 6) * 16),
-    y: Math.max(0, center.y - 32 + (state.nodes.length % 5) * 16),
-    ...defaults,
-  };
-  if (Array.isArray(node.args)) node.args = [...node.args];
-  state.nodes.push(node);
-  selectedId = node.id;
-  errorNodeId = null;
-  render();
+    center.x - 75 + (state.nodes.length % 6) * 16,
+    center.y - 32 + (state.nodes.length % 5) * 16,
+  );
+}
+
+function removePreview() {
+  if (previewElement) previewElement.remove();
+  previewElement = null;
+}
+
+/** 进入“先选类型、再点画布放置”模式。 */
+function startPlacement(type) {
+  if (!NODE_TYPES[type]) return;
+  placementType = type;
+  previewPoint = null;
+  removePreview();
+  if (connection) cancelConnection();
+  placementHint.hidden = false;
+  placementHint.textContent = `请点击画布放置：${
+    NODE_TYPES[type].label
+  }，Esc 取消`;
+  svg.style.cursor = "copy";
+}
+
+function cancelPlacement() {
+  placementType = null;
+  previewPoint = null;
+  removePreview();
+  placementHint.hidden = true;
+  placementHint.textContent = "";
+  svg.style.cursor = "";
+}
+
+function updatePreview(point) {
+  if (!placementType) return;
+  previewPoint = point;
+  if (!previewElement) {
+    const size = nodeSize({ type: placementType });
+    previewElement = svgEl("g", {
+      class: "node preview",
+      "pointer-events": "none",
+    });
+    previewElement.appendChild(
+      svgEl("rect", {
+        class: "shape",
+        x: 0,
+        y: 0,
+        width: size.w,
+        height: size.h,
+        rx: 10,
+      }),
+    );
+    const label = svgEl("text", {
+      class: "node-type",
+      x: size.w / 2,
+      y: size.h / 2 + 4,
+      "text-anchor": "middle",
+    });
+    label.textContent = NODE_TYPES[placementType].label;
+    previewElement.appendChild(label);
+    viewport.appendChild(previewElement);
+  }
+  previewElement.setAttribute(
+    "transform",
+    `translate(${point.x}, ${point.y})`,
+  );
+}
+
+function placeAt(point) {
+  if (!placementType) return;
+  const type = placementType;
+  const size = nodeSize({ type });
+  cancelPlacement();
+  insertNode(type, point.x - size.w / 2, point.y - size.h / 2);
 }
 
 /** 删除指定节点及与其相连的所有边。 */
 function deleteNode(nodeId) {
   const index = state.nodes.findIndex((node) => node.id === nodeId);
   if (index < 0) return;
+  pushHistory();
   state.nodes.splice(index, 1);
   state.edges = state.edges.filter(
     (edge) => edge.from !== nodeId && edge.to !== nodeId,
   );
   if (selectedId === nodeId) selectedId = null;
   if (errorNodeId === nodeId) errorNodeId = null;
+  selectedEdgeIndex = null;
   lastNodeClick = { id: null, time: 0 };
   render();
 }
 
-function addEdge(fromId, toId) {
-  if (fromId === toId) return;
-  const from = getNode(fromId);
-  if (!from) return;
+/** 删除指定下标的连接线。 */
+function deleteEdge(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.edges.length) {
+    return;
+  }
+  pushHistory();
+  state.edges.splice(index, 1);
+  selectedEdgeIndex = null;
+  render();
+}
 
-  let label;
-  if (from.type === "if") {
-    const used = state.edges
-      .filter((edge) => edge.from === fromId)
-      .map((edge) => edge.label);
-    if (!used.includes("true")) label = "true";
-    else if (!used.includes("false")) label = "false";
-    else {
-      showError("if 节点已经有 true 和 false 两条出边。");
-      return;
-    }
-  } else if (from.type === "loop") {
-    const used = state.edges
-      .filter((edge) => edge.from === fromId)
-      .map((edge) => edge.label);
-    if (!used.includes("body")) label = "body";
-    else if (!used.includes("exit")) label = "exit";
-    else {
-      showError("loop 节点已经有 body 和 exit 两条出边。");
-      return;
-    }
+/** 创建一条带显式标签的连接线，失败时返回 false。 */
+function addEdge(fromId, toId, label) {
+  if (fromId === toId) {
+    showError("不能连接节点自身。");
+    return false;
+  }
+  const from = getNode(fromId);
+  if (!from) return false;
+
+  if (from.type === "if" && !["true", "false"].includes(label)) {
+    showError("if 节点的连接线必须指定 true 或 false。");
+    return false;
+  }
+  if (from.type === "loop" && !["body", "exit"].includes(label)) {
+    showError("loop 节点的连接线必须指定 body 或 exit。");
+    return false;
   }
 
   const duplicate = state.edges.some(
     (edge) =>
       edge.from === fromId && edge.to === toId && edge.label === label,
   );
-  if (duplicate) return;
+  if (duplicate) {
+    showError("这条连接线已存在。");
+    return false;
+  }
+  if (
+    from.type !== "if" &&
+    from.type !== "loop" &&
+    state.edges.some((edge) => edge.from === fromId)
+  ) {
+    showError(
+      `${NODE_TYPES[from.type] ? NODE_TYPES[from.type].label : from.type} 节点只能有一条出边。`,
+    );
+    return false;
+  }
 
+  pushHistory();
   const edge = { from: fromId, to: toId };
   if (label) edge.label = label;
   state.edges.push(edge);
+  selectedEdgeIndex = state.edges.length - 1;
+  selectedId = null;
   render();
+  return true;
 }
 
 function appendArrowMarker() {
@@ -896,7 +1112,7 @@ function appendArrowMarker() {
   svg.appendChild(defs);
 }
 
-function drawEdge(edge) {
+function drawEdge(edge, index) {
   const source = getNode(edge.from);
   const target = getNode(edge.to);
   if (!source || !target) return;
@@ -908,7 +1124,21 @@ function drawEdge(edge) {
     borderAnchor(target, toSide),
     toSide,
   );
-  viewport.appendChild(svgEl("path", { d: pathD(points), class: "edge" }));
+  const d = pathD(points);
+  viewport.appendChild(
+    svgEl("path", {
+      d,
+      class: index === selectedEdgeIndex ? "edge selected" : "edge",
+      "data-edge-index": index,
+    }),
+  );
+  viewport.appendChild(
+    svgEl("path", {
+      d,
+      class: "edge-hit",
+      "data-edge-index": index,
+    }),
+  );
 
   if (edge.label) {
     const middle = pathMidpoint(points);
@@ -928,6 +1158,8 @@ function drawNode(node) {
   const classes = ["node"];
   if (node.id === selectedId) classes.push("selected");
   if (node.id === errorNodeId) classes.push("error");
+  if (EXPERIMENTAL_NODE_TYPES.has(node.type)) classes.push("experimental");
+  if (FUNCTION_NODE_TYPES.has(node.type)) classes.push("function-node");
 
   const group = svgEl("g", {
     class: classes.join(" "),
@@ -971,7 +1203,10 @@ function drawNode(node) {
     y: size.h / 2 + 12,
     "text-anchor": "middle",
   });
-  typeText.textContent = NODE_TYPES[node.type] ? NODE_TYPES[node.type].label : node.type;
+  const typeLabel = NODE_TYPES[node.type] ? NODE_TYPES[node.type].label : node.type;
+  typeText.textContent = EXPERIMENTAL_NODE_TYPES.has(node.type)
+    ? `${typeLabel} · 实验`
+    : typeLabel;
   group.appendChild(typeText);
 
   const summary = nodeSummary(node);
@@ -993,7 +1228,8 @@ function drawNode(node) {
 function renderCanvas() {
   viewport.replaceChildren();
   nodeElements.clear();
-  for (const edge of state.edges) drawEdge(edge);
+  previewElement = null;
+  state.edges.forEach((edge, index) => drawEdge(edge, index));
   for (const node of state.nodes) drawNode(node);
 }
 
@@ -1003,9 +1239,141 @@ function render() {
   updateCodeHighlight();
 }
 
+/** 深拷贝当前流程文档，供撤销/重做使用。 */
+function snapshotDocument() {
+  return JSON.parse(
+    JSON.stringify({
+      nodes: state.nodes,
+      edges: state.edges,
+      selectedId,
+      selectedEdgeIndex,
+    }),
+  );
+}
+
+function updateHistoryButtons() {
+  const undoButton = document.getElementById("undo-button");
+  const redoButton = document.getElementById("redo-button");
+  if (undoButton) undoButton.disabled = undoStack.length === 0;
+  if (redoButton) redoButton.disabled = redoStack.length === 0;
+}
+
+function recordSnapshot(snapshot) {
+  if (!snapshot) return;
+  undoStack.push(snapshot);
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  redoStack = [];
+  updateHistoryButtons();
+}
+
+function pushHistory() {
+  recordSnapshot(snapshotDocument());
+}
+
+function restoreSnapshot(snapshot) {
+  state.nodes = snapshot.nodes;
+  state.edges = snapshot.edges;
+  selectedId =
+    snapshot.selectedId && getNode(snapshot.selectedId)
+      ? snapshot.selectedId
+      : null;
+  selectedEdgeIndex =
+    Number.isInteger(snapshot.selectedEdgeIndex) &&
+    snapshot.selectedEdgeIndex >= 0 &&
+    snapshot.selectedEdgeIndex < state.edges.length
+      ? snapshot.selectedEdgeIndex
+      : null;
+  errorNodeId = null;
+  if (codeModalOpen) closeCodeModal();
+  render();
+}
+
+function undo() {
+  if (undoStack.length === 0) return;
+  redoStack.push(snapshotDocument());
+  if (redoStack.length > HISTORY_LIMIT) redoStack.shift();
+  restoreSnapshot(undoStack.pop());
+  updateHistoryButtons();
+}
+
+function redo() {
+  if (redoStack.length === 0) return;
+  undoStack.push(snapshotDocument());
+  if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
+  restoreSnapshot(redoStack.pop());
+  updateHistoryButtons();
+}
+
+function renderEdgeInspector(edge, index) {
+  const source = getNode(edge.from);
+  const title = document.createElement("div");
+  title.className = "inspector-title";
+  title.textContent = `连接线 ${edge.from} → ${edge.to}`;
+  nodeInspector.appendChild(title);
+
+  const row = document.createElement("div");
+  row.className = "prop-row";
+  const keyElement = document.createElement("span");
+  keyElement.className = "prop-key";
+  keyElement.textContent = "label";
+
+  if (source && (source.type === "if" || source.type === "loop")) {
+    const select = document.createElement("select");
+    select.className = "prop-value prop-input";
+    const options = source.type === "if" ? ["true", "false"] : ["body", "exit"];
+    for (const option of options) {
+      const item = document.createElement("option");
+      item.value = option;
+      item.textContent = option;
+      item.selected = (edge.label || "") === option;
+      select.appendChild(item);
+    }
+    select.addEventListener("change", () => {
+      if (
+        state.edges.some(
+          (other, otherIndex) =>
+            otherIndex !== index &&
+            other.from === edge.from &&
+            other.label === select.value,
+        )
+      ) {
+        showError("该分支标签已存在。");
+        select.value = edge.label || options[0];
+        return;
+      }
+      recordSnapshot(snapshotDocument());
+      edge.label = select.value;
+      render();
+    });
+    row.append(keyElement, select);
+  } else {
+    const valueElement = document.createElement("span");
+    valueElement.className = "prop-value";
+    valueElement.textContent = edge.label || "（无）";
+    row.append(keyElement, valueElement);
+  }
+  nodeInspector.appendChild(row);
+
+  const deleteButton = document.createElement("button");
+  deleteButton.className = "danger";
+  deleteButton.textContent = "删除选中连接线";
+  deleteButton.addEventListener("click", () => deleteEdge(index));
+  nodeInspector.appendChild(deleteButton);
+}
+
 function updateInspector() {
   nodeInspector.innerHTML = "";
+  const edge =
+    selectedEdgeIndex !== null ? state.edges[selectedEdgeIndex] : null;
+  if (edge) {
+    nodeInspector.className = "";
+    deleteNodeButton.hidden = true;
+    renderEdgeInspector(edge, selectedEdgeIndex);
+    return;
+  }
+
   const node = getNode(selectedId);
+  deleteNodeButton.hidden = !node;
   if (!node) {
     nodeInspector.className = "muted";
     nodeInspector.textContent = "未选中节点";
@@ -1039,6 +1407,24 @@ function updateInspector() {
       valueElement.className = "prop-value";
       valueElement.textContent = String(value);
       row.append(keyElement, valueElement);
+    } else if (key === "entries") {
+      const area = document.createElement("textarea");
+      area.className = "prop-value prop-input";
+      area.rows = 4;
+      area.value = JSON.stringify(node.entries || [], null, 2);
+      area.addEventListener("input", () => {
+        try {
+          const parsed = JSON.parse(area.value);
+          if (!Array.isArray(parsed)) throw new Error("entries 必须是数组");
+          node.entries = parsed;
+          area.classList.remove("invalid");
+          errorNodeId = null;
+          renderCanvas();
+        } catch {
+          area.classList.add("invalid");
+        }
+      });
+      row.append(keyElement, area);
     } else {
       const valueElement = document.createElement("input");
       valueElement.className = "prop-value prop-input";
@@ -1047,8 +1433,22 @@ function updateInspector() {
         : value === undefined || value === null
           ? ""
           : String(value);
+      let editSnapshot = null;
+      valueElement.addEventListener("focus", () => {
+        editSnapshot = snapshotDocument();
+      });
+      valueElement.addEventListener("change", () => {
+        if (!editSnapshot) return;
+        recordSnapshot(editSnapshot);
+        editSnapshot = null;
+      });
+      valueElement.addEventListener("blur", () => {
+        editSnapshot = null;
+      });
       valueElement.addEventListener("input", () => {
-        if (Array.isArray(node[key])) {
+        if (typeof node[key] === "boolean") {
+          node[key] = valueElement.value.trim().toLowerCase() === "true";
+        } else if (Array.isArray(node[key])) {
           node[key] = valueElement.value
             .split(",")
             .map((item) => item.trim())
@@ -1126,19 +1526,75 @@ function cancelConnection() {
   connection = null;
 }
 
-function finishConnection(event) {
+/** 显示一个简单选项弹窗，返回选项或 null。 */
+function chooseOption(title, options) {
+  return new Promise((resolve) => {
+    choiceTitle.textContent = title;
+    choiceOptions.replaceChildren();
+    const finish = (value) => {
+      choiceModal.hidden = true;
+      resolve(value);
+    };
+    for (const option of options) {
+      const button = document.createElement("button");
+      button.textContent = option;
+      button.addEventListener("click", () => finish(option));
+      choiceOptions.appendChild(button);
+    }
+    const cancel = document.createElement("button");
+    cancel.textContent = "取消";
+    cancel.className = "danger";
+    cancel.addEventListener("click", () => finish(null));
+    choiceOptions.appendChild(cancel);
+    choiceModal.hidden = false;
+  });
+}
+
+/** 点击目标节点后完成连线；if 节点要求选择 true/false。 */
+async function completeConnection(targetNode) {
   if (!connection) return;
   const fromId = connection.from;
-  const targetId = connection.targetId;
-  cancelConnection();
-
-  let toId = targetId;
-  if (!toId && event && document.elementFromPoint) {
-    const element = document.elementFromPoint(event.clientX, event.clientY);
-    const target = element && element.closest ? element.closest("[data-node-id]") : null;
-    toId = target ? target.getAttribute("data-node-id") : null;
+  const source = getNode(fromId);
+  if (!source) {
+    cancelConnection();
+    return;
   }
-  if (toId && toId !== fromId) addEdge(fromId, toId);
+  if (targetNode.id === fromId) {
+    showError("不能连接节点自身。");
+    return;
+  }
+
+  const used = new Set(
+    state.edges
+      .filter((edge) => edge.from === fromId)
+      .map((edge) => edge.label)
+      .filter(Boolean),
+  );
+
+  let label;
+  if (source.type === "if") {
+    const options = ["true", "false"].filter((option) => !used.has(option));
+    if (options.length === 0) {
+      showError("if 节点的 true/false 分支都已存在。");
+      cancelConnection();
+      return;
+    }
+    label = await chooseOption("选择分支标签", options);
+    if (!label) {
+      cancelConnection();
+      return;
+    }
+  } else if (source.type === "loop") {
+    label = !used.has("body") ? "body" : !used.has("exit") ? "exit" : null;
+    if (!label) {
+      showError("loop 节点的 body/exit 分支都已存在。");
+      cancelConnection();
+      return;
+    }
+  }
+
+  cancelConnection();
+  addEdge(fromId, targetNode.id, label);
 }
 
 function serializeFlow() {
@@ -1291,8 +1747,18 @@ function applyMode() {
   modeBadge.textContent = meta.label;
   modeBadge.className = `mode-badge ${meta.className}`;
   document.body.dataset.mode = appMode;
-  for (const button of document.querySelectorAll("[data-advanced]")) {
-    button.hidden = appMode === "edu";
+  const capabilities = CAPABILITIES[appMode] || CAPABILITIES.standard;
+  for (const button of document.querySelectorAll("[data-requires]")) {
+    const requirement = button.getAttribute("data-requires");
+    const allowed =
+      requirement === "function"
+        ? capabilities.functions
+        : requirement === "experimental"
+          ? capabilities.experimental
+          : requirement === "gral"
+            ? capabilities.gral
+            : true;
+    button.hidden = !allowed;
   }
 }
 
@@ -1394,6 +1860,24 @@ async function apiFetch(path, options = {}) {
   }
 }
 
+/** 打开自定义输入弹窗，返回用户输入或 null（取消）。 */
+function requestInput({ prompt, nodeId, inputCount }) {
+  return new Promise((resolve) => {
+    inputPrompt.textContent = prompt || "请输入值";
+    inputNodeInfo.textContent = `节点：${nodeId || "未知"} · 第 ${
+      inputCount + 1
+    } 个输入`;
+    inputField.value = "";
+    inputModal.hidden = false;
+    inputField.focus();
+    inputResolver = (value) => {
+      inputModal.hidden = true;
+      inputResolver = null;
+      resolve(value);
+    };
+  });
+}
+
 async function runFlow() {
   console.log("[CSGL] runFlow 开始", { nodes: state.nodes.length });
   errorBox.hidden = true;
@@ -1401,39 +1885,64 @@ async function runFlow() {
   outputBox.textContent = "运行中…";
   errorNodeId = null;
   render();
+  const previousOutput = outputBox.textContent;
+  const inputValues = [];
 
   try {
     await ensureSidecar();
     const endpoint = isTauriRuntime() ? "/api/execute" : "/api/run";
-    const payload = serializeFlow();
-    const url = apiUrl(endpoint);
-    console.log("[CSGL] 准备发起 POST 请求", url, payload);
 
-    const response = await apiFetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    console.log("[CSGL] 收到响应", response.status, response.url || url);
+    while (true) {
+      const payload = { ...serializeFlow(), input_values: inputValues };
+      const url = apiUrl(endpoint);
+      console.log("[CSGL] 准备发起 POST 请求", url, {
+        nodes: payload.nodes.length,
+        inputs: inputValues.length,
+      });
 
-    const text = await response.text();
-    let data;
-    try {
-      data = text ? JSON.parse(text) : {};
-    } catch {
-      throw new Error(`响应不是合法 JSON（HTTP ${response.status}）`);
-    }
-    if (!response.ok) {
-      throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
-    }
-    if (data.success) {
-      outputBox.textContent = data.output || "（无输出）";
+      const response = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      console.log("[CSGL] 收到响应", response.status, response.url || url);
+
+      const text = await response.text();
+      let data;
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(`响应不是合法 JSON（HTTP ${response.status}）`);
+      }
+
+      if (data.need_input) {
+        outputBox.textContent = "等待输入…";
+        const value = await requestInput({
+          prompt: data.prompt,
+          nodeId: data.node_id,
+          inputCount: data.input_count || inputValues.length,
+        });
+        if (value === null) {
+          outputBox.textContent = previousOutput;
+          return;
+        }
+        inputValues.push(value);
+        continue;
+      }
+
+      if (!response.ok) {
+        throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
+      }
+      if (data.success) {
+        outputBox.textContent = data.output || "（无输出）";
+        return;
+      }
+      outputBox.textContent = "";
+      showError(data.error || "运行失败");
+      errorNodeId = data.node_id || null;
+      render();
       return;
     }
-    outputBox.textContent = "";
-    showError(data.error || "运行失败");
-    errorNodeId = data.node_id || null;
-    render();
   } catch (error) {
     console.error(`[CSGL] 运行失败: ${error.message}`, error);
     outputBox.textContent = "";
@@ -1442,14 +1951,21 @@ async function runFlow() {
 }
 
 /** 通过 Tauri 原生对话框保存文本；插件 JS 不可用时回退到 Rust 命令。 */
-async function saveTextFile(contents) {
+async function saveTextFile(
+  contents,
+  {
+    defaultName = "flow.snack",
+    extensions = ["snack"],
+    filterName = "CSGL 流程",
+  } = {},
+) {
   const api = window.__TAURI__;
   const dialog = api && api.dialog;
   const fs = api && api.fs;
   if (dialog && dialog.save && fs && fs.writeTextFile) {
     const path = await dialog.save({
-      defaultPath: "flow.snack",
-      filters: [{ name: "CSGL 流程", extensions: ["snack"] }],
+      defaultPath: defaultName,
+      filters: [{ name: filterName, extensions }],
     });
     if (!path) return false;
     await fs.writeTextFile(path, contents);
@@ -1457,33 +1973,48 @@ async function saveTextFile(contents) {
   }
   const invoke = tauriInvoke();
   if (!invoke) return false;
-  const saved = await invoke("save_snack", { contents });
+  const saved = await invoke("save_text_file", {
+    contents,
+    defaultName,
+    extensions,
+    filterName,
+  });
   return saved !== null;
 }
 
 /** 通过 Tauri 原生对话框读取文本；取消时返回 null。 */
-async function openTextFile() {
+async function openTextFile({
+  extensions = ["snack", "json"],
+  filterName = "CSGL 流程",
+} = {}) {
   const api = window.__TAURI__;
   const dialog = api && api.dialog;
   const fs = api && api.fs;
   if (dialog && dialog.open && fs && fs.readTextFile) {
     const selected = await dialog.open({
       multiple: false,
-      filters: [{ name: "CSGL 流程", extensions: ["snack", "json"] }],
+      filters: [{ name: filterName, extensions }],
     });
     if (!selected) return null;
     const path = Array.isArray(selected) ? selected[0] : selected;
     return fs.readTextFile(path);
   }
   const invoke = tauriInvoke();
-  return invoke ? invoke("open_snack") : null;
+  return invoke ? invoke("open_text_file", { extensions, filterName }) : null;
 }
 
-async function exportSnack() {
-  const contents = JSON.stringify(serializeFlow(), null, 2);
+/** 导出文本：Tauri 用原生对话框，浏览器用 Blob 下载。 */
+async function exportTextFile(
+  contents,
+  { extension = "txt", filterName = "CSGL 文本文件" } = {},
+) {
   if (isTauriRuntime()) {
     try {
-      await saveTextFile(contents);
+      await saveTextFile(contents, {
+        defaultName: `flow.${extension}`,
+        extensions: [extension],
+        filterName,
+      });
     } catch (error) {
       console.error("[CSGL] 导出失败", error);
       showError(`导出失败：${error.message}`);
@@ -1491,15 +2022,49 @@ async function exportSnack() {
     return;
   }
 
-  const blob = new Blob([contents], { type: "application/json" });
+  const blob = new Blob([contents], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "flow.snack";
+  link.download = `flow.${extension}`;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+/** 导入文本：Tauri 用原生对话框，浏览器用临时 file input。 */
+function importTextFile(extensions, callback) {
+  if (isTauriRuntime()) {
+    openTextFile({ extensions, filterName: "CSGL 文本文件" })
+      .then((contents) => {
+        if (contents !== null && contents !== undefined) callback(contents);
+      })
+      .catch((error) => {
+        console.error("[CSGL] 导入失败", error);
+        showError(`导入失败：${error.message}`);
+      });
+    return;
+  }
+
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = extensions.map((extension) => `.${extension}`).join(",");
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => callback(String(reader.result));
+    reader.readAsText(file);
+  });
+  input.click();
+}
+
+async function exportSnack() {
+  await exportTextFile(JSON.stringify(serializeFlow(), null, 2), {
+    extension: "snack",
+    filterName: "CSGL 流程",
+  });
 }
 
 /** 把导入的 .snack 数据应用到画布。 */
@@ -1507,6 +2072,7 @@ function applySnackData(data) {
   if (!data || !Array.isArray(data.nodes) || !Array.isArray(data.edges)) {
     throw new Error("文件缺少 nodes 或 edges 数组");
   }
+  pushHistory();
   state.version = data.version || "0.1";
   state.nodes = data.nodes.map((node) => ({ ...node }));
   state.edges = data.edges.map((edge) => ({ ...edge }));
@@ -1540,7 +2106,67 @@ async function importSnackFromTauri() {
   }
 }
 
+async function exportTxt() {
+  await exportTextFile(JSON.stringify(serializeFlow(), null, 2), {
+    extension: "txt",
+    filterName: "CSGL 文本文件",
+  });
+}
+
+function importTxt() {
+  importTextFile(["txt", "snack"], (text) => {
+    try {
+      applySnackData(JSON.parse(text));
+    } catch (error) {
+      console.error("[CSGL] 导入 .txt 失败", error);
+      showError("文件内容不是合法的 CSGL 流程文本");
+    }
+  });
+}
+
+async function exportGral() {
+  try {
+    const response = await apiFetch("/api/gral/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(serializeFlow()),
+    });
+    const data = JSON.parse((await response.text()) || "{}");
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
+    }
+    await exportTextFile(data.text, {
+      extension: "gral",
+      filterName: "GRAL 文本",
+    });
+  } catch (error) {
+    console.error("[CSGL] 导出 .gral 失败", error);
+    showError(`导出 .gral 失败：${error.message}`);
+  }
+}
+
+function importGral() {
+  importTextFile(["gral"], async (text) => {
+    try {
+      const response = await apiFetch("/api/gral/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const data = JSON.parse((await response.text()) || "{}");
+      if (!data.success) {
+        throw new Error(data.error || "导入失败");
+      }
+      applySnackData(data.flow);
+    } catch (error) {
+      console.error("[CSGL] 导入 .gral 失败", error);
+      showError(`导入 .gral 失败：${error.message}`);
+    }
+  });
+}
+
 function loadSample() {
+  pushHistory();
   state.version = "0.1";
   state.nodes = [
     { id: "n1", type: "start", x: 60, y: 80 },
@@ -1566,6 +2192,7 @@ function loadSample() {
 }
 
 function clearCanvas() {
+  if (state.nodes.length > 0 || state.edges.length > 0) pushHistory();
   state.nodes = [];
   state.edges = [];
   selectedId = null;
@@ -1585,54 +2212,90 @@ svg.addEventListener("mousedown", (event) => {
   }
   if (event.button !== 0) return;
 
-  const group = event.target.closest("[data-node-id]");
-  if (!group) {
-    lastNodeClick = { id: null, time: 0 };
+  const point = svgPoint(event);
+
+  const edgeElement = event.target.closest("[data-edge-index]");
+  if (edgeElement && !connection && !placementType) {
+    selectedEdgeIndex = Number(edgeElement.getAttribute("data-edge-index"));
     selectedId = null;
     errorNodeId = null;
     render();
-    startPan(event);
     event.preventDefault();
     return;
   }
 
-  const node = getNode(group.getAttribute("data-node-id"));
-  if (!node) return;
+  const group = event.target.closest("[data-node-id]");
+  const node = group ? getNode(group.getAttribute("data-node-id")) : null;
 
-  // 边框 5px 内优先进入连线模式；节点内部才用于选择/拖动/双击编辑。
-  const point = svgPoint(event);
-  const side = borderSideAt(node, point);
-  if (side) {
-    svg.style.cursor = "crosshair";
-    event.preventDefault();
-    startConnection(node.id, side);
+  if (placementType) {
+    if (!node) {
+      placeAt(point);
+      event.preventDefault();
+    }
     return;
   }
 
-  // 双击检测放在 render 之前，且状态保存在模块级，不受 DOM 重建影响。
-  const now = Date.now();
-  if (lastNodeClick.id === node.id && now - lastNodeClick.time < DOUBLE_CLICK_MS) {
-    lastNodeClick = { id: null, time: 0 };
+  if (connection) {
+    if (node) {
+      if (node.id === connection.from) {
+        showError("不能连接节点自身。");
+        return;
+      }
+      void completeConnection(node);
+    } else {
+      cancelConnection();
+      render();
+    }
     event.preventDefault();
+    return;
+  }
+
+  if (node) {
+    const side = borderSideAt(node, point);
+    if (side) {
+      svg.style.cursor = "crosshair";
+      event.preventDefault();
+      startConnection(node.id, side);
+      return;
+    }
+
+    // 双击检测放在 render 之前，且状态保存在模块级，不受 DOM 重建影响。
+    const now = Date.now();
+    if (
+      lastNodeClick.id === node.id &&
+      now - lastNodeClick.time < DOUBLE_CLICK_MS
+    ) {
+      lastNodeClick = { id: null, time: 0 };
+      event.preventDefault();
+      selectedId = node.id;
+      selectedEdgeIndex = null;
+      render();
+      focusInspector();
+      return;
+    }
+    lastNodeClick = { id: node.id, time: now };
     selectedId = node.id;
+    selectedEdgeIndex = null;
+    errorNodeId = null;
+    event.preventDefault();
     render();
-    focusInspector();
     return;
   }
-  lastNodeClick = { id: node.id, time: now };
 
-  drag = {
-    node,
-    dx: point.x - node.x,
-    dy: point.y - node.y,
-    startClientX: event.clientX,
-    startClientY: event.clientY,
-    moved: false,
-  };
-  selectedId = node.id;
+  lastNodeClick = { id: null, time: 0 };
+  selectedId = null;
+  selectedEdgeIndex = null;
   errorNodeId = null;
-  event.preventDefault();
   render();
+  startPan(event);
+  event.preventDefault();
+});
+
+svg.addEventListener("contextmenu", (event) => {
+  const edgeElement = event.target.closest("[data-edge-index]");
+  if (!edgeElement) return;
+  event.preventDefault();
+  deleteEdge(Number(edgeElement.getAttribute("data-edge-index")));
 });
 
 svg.addEventListener(
@@ -1653,15 +2316,7 @@ svg.addEventListener("touchend", handleTouchEnd);
 svg.addEventListener("touchcancel", handleTouchCancel);
 
 window.addEventListener("mousemove", (event) => {
-  if (!pan && !drag && !connection) {
-    const group =
-      event.target && event.target.closest
-        ? event.target.closest("[data-node-id]")
-        : null;
-    const node = group ? getNode(group.getAttribute("data-node-id")) : null;
-    svg.style.cursor =
-      node && borderSideAt(node, svgPoint(event)) ? "crosshair" : "";
-  }
+  const point = svgPoint(event);
   if (pan) {
     const now = performance.now();
     const dt = Math.max(1, now - pan.lastTime);
@@ -1675,41 +2330,38 @@ window.addEventListener("mousemove", (event) => {
     applyView();
     return;
   }
-  if (drag) {
-    if (
-      !drag.moved &&
-      Math.hypot(
-        event.clientX - drag.startClientX,
-        event.clientY - drag.startClientY,
-      ) > 3
-    ) {
-      drag.moved = true;
-      lastNodeClick = { id: null, time: 0 };
-    }
-    const point = svgPoint(event);
-    drag.node.x = Math.max(0, point.x - drag.dx);
-    drag.node.y = Math.max(0, point.y - drag.dy);
-    render();
+  if (placementType) {
+    updatePreview(point);
     return;
   }
-  if (connection) updateConnection(svgPoint(event));
+  if (connection) {
+    updateConnection(point);
+    return;
+  }
+
+  const group =
+    event.target && event.target.closest
+      ? event.target.closest("[data-node-id]")
+      : null;
+  const node = group ? getNode(group.getAttribute("data-node-id")) : null;
+  svg.style.cursor = node && borderSideAt(node, point) ? "crosshair" : "";
 });
 
-window.addEventListener("mouseup", (event) => {
+window.addEventListener("mouseup", () => {
   if (pan) stopPan(true);
-  if (drag) drag = null;
-  if (connection) finishConnection(event);
 });
 
 window.addEventListener("blur", () => {
   if (pan) stopPan(false);
   cancelSingleTouch();
-  drag = null;
 });
 
 document.getElementById("palette").addEventListener("click", (event) => {
   const button = event.target.closest(".palette-item");
-  if (button) addNode(button.getAttribute("data-type"));
+  if (!button) return;
+  const type = button.getAttribute("data-type");
+  if (placementType === type) cancelPlacement();
+  else startPlacement(type);
 });
 
 document.getElementById("run-button").addEventListener("click", () => {
@@ -1719,6 +2371,10 @@ document.getElementById("run-button").addEventListener("click", () => {
   });
 });
 document.getElementById("export-button").addEventListener("click", exportSnack);
+document.getElementById("export-txt-button").addEventListener("click", exportTxt);
+document.getElementById("import-txt-button").addEventListener("click", importTxt);
+document.getElementById("export-gral-button").addEventListener("click", exportGral);
+document.getElementById("import-gral-button").addEventListener("click", importGral);
 document.getElementById("sample-button").addEventListener("click", loadSample);
 document.getElementById("clear-button").addEventListener("click", clearCanvas);
 document.getElementById("import-input").addEventListener("change", (event) => {
@@ -1759,6 +2415,11 @@ window.addEventListener("keydown", (event) => {
   ) {
     return;
   }
+  if (selectedEdgeIndex !== null) {
+    event.preventDefault();
+    deleteEdge(selectedEdgeIndex);
+    return;
+  }
   if (!selectedId) return;
   event.preventDefault();
   deleteNode(selectedId);
@@ -1785,6 +2446,48 @@ if (isTauriRuntime()) {
   });
 }
 
+document.getElementById("undo-button").addEventListener("click", undo);
+document.getElementById("redo-button").addEventListener("click", redo);
+
+window.addEventListener("keydown", (event) => {
+  const target = event.target;
+  if (
+    target &&
+    (target.tagName === "INPUT" ||
+      target.tagName === "TEXTAREA" ||
+      target.isContentEditable)
+  ) {
+    return;
+  }
+  if (!(event.ctrlKey || event.metaKey)) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" && !event.shiftKey) {
+    event.preventDefault();
+    undo();
+  } else if (key === "y" || (key === "z" && event.shiftKey)) {
+    event.preventDefault();
+    redo();
+  }
+});
+
+inputConfirm.addEventListener("click", () => {
+  if (inputResolver) inputResolver(inputField.value);
+});
+inputCancel.addEventListener("click", () => {
+  if (inputResolver) inputResolver(null);
+});
+inputField.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && inputResolver) {
+    event.preventDefault();
+    event.stopPropagation();
+    inputResolver(inputField.value);
+  } else if (event.key === "Escape" && inputResolver) {
+    event.preventDefault();
+    event.stopPropagation();
+    inputResolver(null);
+  }
+});
+
 codeButton.addEventListener("click", () => {
   if (codeModalOpen) closeCodeModal();
   else openCodeModal();
@@ -1792,9 +2495,16 @@ codeButton.addEventListener("click", () => {
 codeClose.addEventListener("click", closeCodeModal);
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && codeModalOpen) closeCodeModal();
+  if (event.key !== "Escape") return;
+  if (placementType) cancelPlacement();
+  if (connection) {
+    cancelConnection();
+    render();
+  }
+  if (codeModalOpen) closeCodeModal();
 });
 
+updateHistoryButtons();
 appendArrowMarker();
 svg.appendChild(viewport);
 applyView();

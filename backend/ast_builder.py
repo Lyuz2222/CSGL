@@ -9,19 +9,39 @@ from backend.ast_nodes import (
     ASTEdge,
     ASTNode,
     AssignNode,
+    AssertNode,
+    BreakNode,
+    CallFuncNode,
     CallNode,
     CommentNode,
+    ContinueNode,
+    DictCreateNode,
+    DictGetNode,
+    DictHasNode,
+    DictSetNode,
     EndNode,
     Expression,
+    ForRangeNode,
+    FuncDefNode,
     IfNode,
     InputNode,
     ListAppendNode,
+    ListCreateNode,
     ListGetNode,
+    ListLenNode,
+    ListPopNode,
+    ListSetNode,
+    ListSliceNode,
+    ListSortNode,
     LoopNode,
+    MathAdvancedNode,
     MathNode,
     PrintNode,
     Program,
+    ReturnNode,
     StartNode,
+    StringOpNode,
+    TypeConvertNode,
 )
 from backend.expr_parser import parse_expression, tree_to_dict
 from backend.flow_validator import ValidationIssue, validate_flow
@@ -129,6 +149,163 @@ def _build_node(raw: Mapping[str, Any]) -> ASTNode:
             args=args,
             expr_lines=expr_lines,
         )
+    if node_type == "func_def":
+        return FuncDefNode(
+            node_id,
+            name=str(raw["name"]),
+            params=tuple(str(item) for item in raw.get("params", [])),
+        )
+    if node_type == "return":
+        return ReturnNode(
+            node_id,
+            expr=_optional_expr(node_id, raw, "expr", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "call_func":
+        return CallFuncNode(
+            node_id,
+            func=str(raw["func"]),
+            args=tuple(
+                _parse_expr(node_id, str(arg), expr_lines)
+                for arg in raw.get("args", [])
+            ),
+            var=str(raw["var"]) if raw.get("var") else None,
+            expr_lines=expr_lines,
+        )
+    if node_type == "for_range":
+        return ForRangeNode(
+            node_id,
+            var=str(raw["var"]),
+            start=_parse_expr(node_id, str(raw["start"]), expr_lines),
+            end=_parse_expr(node_id, str(raw["end"]), expr_lines),
+            step=_optional_expr(node_id, raw, "step", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "break_node":
+        return BreakNode(node_id)
+    if node_type == "continue_node":
+        return ContinueNode(node_id)
+    if node_type == "list_create":
+        return ListCreateNode(
+            node_id,
+            var=str(raw["var"]),
+            items=tuple(
+                _parse_expr(node_id, str(item), expr_lines)
+                for item in raw.get("items", [])
+            ),
+            expr_lines=expr_lines,
+        )
+    if node_type == "list_set":
+        return ListSetNode(
+            node_id,
+            list_name=str(raw["list_name"]),
+            index=_parse_expr(node_id, str(raw["index"]), expr_lines),
+            expr=_parse_expr(node_id, str(raw["expr"]), expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "list_len":
+        return ListLenNode(
+            node_id,
+            var=str(raw["var"]),
+            list_name=str(raw["list_name"]),
+        )
+    if node_type == "list_pop":
+        return ListPopNode(
+            node_id,
+            list_name=str(raw["list_name"]),
+            var=str(raw["var"]) if raw.get("var") else None,
+            index=_optional_expr(node_id, raw, "index", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "list_sort":
+        return ListSortNode(
+            node_id,
+            list_name=str(raw["list_name"]),
+            reverse=bool(raw.get("reverse", False)),
+        )
+    if node_type == "list_slice":
+        return ListSliceNode(
+            node_id,
+            var=str(raw["var"]),
+            list_name=str(raw["list_name"]),
+            start=_optional_expr(node_id, raw, "start", expr_lines),
+            end=_optional_expr(node_id, raw, "end", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "dict_create":
+        entries = tuple(
+            (
+                _parse_expr(node_id, str(entry["key_expr"]), expr_lines),
+                _parse_expr(node_id, str(entry["value_expr"]), expr_lines),
+            )
+            for entry in raw.get("entries", [])
+        )
+        return DictCreateNode(
+            node_id,
+            var=str(raw["var"]),
+            entries=entries,
+            expr_lines=expr_lines,
+        )
+    if node_type == "dict_set":
+        return DictSetNode(
+            node_id,
+            dict_name=str(raw["dict_name"]),
+            key=_parse_expr(node_id, str(raw["key_expr"]), expr_lines),
+            value=_parse_expr(node_id, str(raw["value_expr"]), expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "dict_get":
+        return DictGetNode(
+            node_id,
+            var=str(raw["var"]),
+            dict_name=str(raw["dict_name"]),
+            key=_parse_expr(node_id, str(raw["key_expr"]), expr_lines),
+            default=_optional_expr(node_id, raw, "default", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "dict_has":
+        return DictHasNode(
+            node_id,
+            var=str(raw["var"]),
+            dict_name=str(raw["dict_name"]),
+            key=_parse_expr(node_id, str(raw["key_expr"]), expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "math_advanced":
+        return MathAdvancedNode(
+            node_id,
+            var=str(raw["var"]),
+            op=str(raw["op"]),
+            operands=tuple(
+                _parse_expr(node_id, str(item), expr_lines)
+                for item in raw.get("operands", [])
+            ),
+            expr_lines=expr_lines,
+        )
+    if node_type == "string_op":
+        return StringOpNode(
+            node_id,
+            var=str(raw["var"]),
+            op=str(raw["op"]),
+            left=_parse_expr(node_id, str(raw["left"]), expr_lines),
+            right=_optional_expr(node_id, raw, "right", expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "type_convert":
+        return TypeConvertNode(
+            node_id,
+            var=str(raw["var"]),
+            target=str(raw["target"]),
+            expr=_parse_expr(node_id, str(raw["expr"]), expr_lines),
+            expr_lines=expr_lines,
+        )
+    if node_type == "assert_node":
+        message = raw.get("message")
+        return AssertNode(
+            node_id,
+            cond=_parse_expr(node_id, str(raw["cond"]), expr_lines),
+            message=str(message) if message else None,
+        )
     if node_type == "input":
         return InputNode(node_id, var=str(raw["var"]), prompt=str(raw["prompt"]))
     if node_type == "math":
@@ -158,6 +335,19 @@ def _build_node(raw: Mapping[str, Any]) -> ASTNode:
     if node_type == "comment":
         return CommentNode(node_id, text=str(raw["text"]))
     raise ValueError(f"节点“{node_id}”的类型“{node_type}”未知")
+
+
+def _optional_expr(
+    node_id: str,
+    raw: Mapping[str, Any],
+    field: str,
+    expr_lines: int,
+) -> Expression | None:
+    """解析可选表达式字段；缺失或空白时返回 None。"""
+    value = raw.get(field)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return _parse_expr(node_id, str(value), expr_lines)
 
 
 def _parse_expr(node_id: str, source: str, expr_lines: int) -> Expression:

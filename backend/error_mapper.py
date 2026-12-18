@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from backend.codegen import GeneratedCode
-from backend.executor import ExecutionResult, execute
+from backend.executor import ExecutionResult, NeedInputSignal, execute
 
 _CSGL_FILENAME = "<csgl>"
 _UNSUPPORTED_OPERAND = re.compile(
@@ -82,6 +82,8 @@ def translate_exception(exc: BaseException) -> str:
         return f"值不合法：{exc}"
     if isinstance(exc, RuntimeError):
         return str(exc)
+    if isinstance(exc, AssertionError):
+        return f"断言失败：{exc}" if str(exc) else "断言失败"
     return f"{type(exc).__name__}：{exc}"
 
 
@@ -110,10 +112,20 @@ def map_exception(
     )
 
 
-def run_generated(generated: GeneratedCode) -> ExecutionResult:
+def run_generated(
+    generated: GeneratedCode,
+    *,
+    input_values: Sequence[str] = (),
+) -> ExecutionResult:
     """执行 codegen 输出，并把运行时异常映射为节点级中文错误。"""
     try:
-        return execute(generated.code, generated.source_map)
+        return execute(
+            generated.code,
+            generated.source_map,
+            input_values=input_values,
+        )
+    except NeedInputSignal:
+        raise
     except Exception as exc:
         if isinstance(exc, CSGLRuntimeError):
             raise

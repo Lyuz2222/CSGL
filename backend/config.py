@@ -21,6 +21,7 @@ BASE_BUILTIN_NAMES: Final = (
     "str",
     "int",
     "float",
+    "bool",
     "abs",
     "min",
     "max",
@@ -37,6 +38,39 @@ EXPERIMENTAL_BUILTIN_NAMES: Final = (
 
 # 教育版不允许出现的高级节点。
 EDU_BLOCKED_NODE_TYPES: Final = frozenset({"call", "network", "file"})
+
+FUNCTION_NODE_TYPES: Final = frozenset({"func_def", "return", "call_func"})
+EXPERIMENTAL_NODE_TYPES: Final = frozenset(
+    {
+        "for_range",
+        "break_node",
+        "continue_node",
+        "list_create",
+        "list_set",
+        "list_len",
+        "list_pop",
+        "list_sort",
+        "list_slice",
+        "dict_create",
+        "dict_set",
+        "dict_get",
+        "dict_has",
+        "math_advanced",
+        "string_op",
+        "type_convert",
+        "assert_node",
+    }
+)
+
+
+def allows_functions() -> bool:
+    """当前版本是否允许自定义函数。"""
+    return current_mode() in {STANDARD, EXPERIMENTAL}
+
+
+def allows_experimental_nodes() -> bool:
+    """当前版本是否允许实验性节点。"""
+    return current_mode() == EXPERIMENTAL
 
 
 def current_mode() -> str:

@@ -10,27 +10,64 @@
   <div id="app">
     <aside id="palette">
       <h1>CSGL</h1>
-      <p class="hint">点击节点添加到画布</p>
-      <div class="palette-group">
-        <button class="palette-item" data-type="start">开始</button>
-        <button class="palette-item" data-type="end">结束</button>
-        <button class="palette-item" data-type="assign">赋值</button>
-        <button class="palette-item" data-type="print">打印</button>
-        <button class="palette-item" data-type="if">如果</button>
-        <button class="palette-item" data-type="loop">循环</button>
-        <button class="palette-item" data-type="call" data-advanced>调用</button>
-        <button class="palette-item" data-type="comment">注释</button>
-        <button class="palette-item" data-type="input">输入</button>
-        <button class="palette-item" data-type="math">运算</button>
-        <button class="palette-item" data-type="list_append">列表追加</button>
-        <button class="palette-item" data-type="list_get">列表取值</button>
-      </div>
+      <p class="hint">点击节点类型，再点击画布放置</p>
+
+      <section class="palette-section">
+        <h2>基础</h2>
+        <div class="palette-group">
+          <button class="palette-item" data-type="start">开始</button>
+          <button class="palette-item" data-type="end">结束</button>
+          <button class="palette-item" data-type="assign">赋值</button>
+          <button class="palette-item" data-type="print">打印</button>
+          <button class="palette-item" data-type="if">如果</button>
+          <button class="palette-item" data-type="loop">循环</button>
+          <button class="palette-item" data-type="call">调用</button>
+          <button class="palette-item" data-type="comment">注释</button>
+          <button class="palette-item" data-type="input">输入</button>
+          <button class="palette-item" data-type="math">运算</button>
+          <button class="palette-item" data-type="list_append">列表追加</button>
+          <button class="palette-item" data-type="list_get">列表取值</button>
+        </div>
+      </section>
+
+      <section class="palette-section">
+        <h2>自定义函数</h2>
+        <div class="palette-group">
+          <button class="palette-item" data-type="func_def" data-requires="function">函数定义</button>
+          <button class="palette-item" data-type="return" data-requires="function">返回</button>
+          <button class="palette-item" data-type="call_func" data-requires="function">函数调用</button>
+        </div>
+      </section>
+
+      <section class="palette-section">
+        <h2>实验节点</h2>
+        <div class="palette-group">
+          <button class="palette-item experimental" data-type="for_range" data-requires="experimental">计数循环</button>
+          <button class="palette-item experimental" data-type="break_node" data-requires="experimental">跳出循环</button>
+          <button class="palette-item experimental" data-type="continue_node" data-requires="experimental">继续下一次</button>
+          <button class="palette-item experimental" data-type="list_create" data-requires="experimental">创建列表</button>
+          <button class="palette-item experimental" data-type="list_set" data-requires="experimental">列表写入</button>
+          <button class="palette-item experimental" data-type="list_len" data-requires="experimental">列表长度</button>
+          <button class="palette-item experimental" data-type="list_pop" data-requires="experimental">列表弹出</button>
+          <button class="palette-item experimental" data-type="list_sort" data-requires="experimental">列表排序</button>
+          <button class="palette-item experimental" data-type="list_slice" data-requires="experimental">列表切片</button>
+          <button class="palette-item experimental" data-type="dict_create" data-requires="experimental">创建字典</button>
+          <button class="palette-item experimental" data-type="dict_set" data-requires="experimental">字典写入</button>
+          <button class="palette-item experimental" data-type="dict_get" data-requires="experimental">字典取值</button>
+          <button class="palette-item experimental" data-type="dict_has" data-requires="experimental">字典判断</button>
+          <button class="palette-item experimental" data-type="math_advanced" data-requires="experimental">高级运算</button>
+          <button class="palette-item experimental" data-type="string_op" data-requires="experimental">字符串运算</button>
+          <button class="palette-item experimental" data-type="type_convert" data-requires="experimental">类型转换</button>
+          <button class="palette-item experimental" data-type="assert_node" data-requires="experimental">断言</button>
+        </div>
+      </section>
     </aside>
 
     <main id="canvas-wrap">
       <div id="mode-badge" class="mode-badge" hidden></div>
+      <div id="placement-hint" class="placement-hint" hidden></div>
       <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div id="canvas-hint">拖动节点移动 · 空白处拖动平移 · 滚轮缩放 · 从节点边框拖出连线 · 双击节点编辑</div>
+      <div id="canvas-hint">点击节点选中 · 空白处拖动平移 · 滚轮缩放 · 从节点边框拖出连线 · 双击节点编辑</div>
       <div id="zoom-controls">
         <button id="zoom-out" title="缩小">−</button>
         <button id="zoom-reset" title="重置视图">100%</button>
@@ -58,14 +95,42 @@
 
       <section class="io">
         <h2>文件</h2>
+        <div class="history-buttons">
+          <button id="undo-button" title="撤销 (Ctrl+Z)">↶ 撤销</button>
+          <button id="redo-button" title="重做 (Ctrl+Y)">↷ 重做</button>
+        </div>
         <button id="code-button">查看生成代码</button>
         <button id="export-button">导出 .snack</button>
         <label id="import-label" class="file-label" for="import-input">导入 .snack</label>
         <input id="import-input" type="file" accept=".snack,.json,application/json" hidden>
+        <button id="export-txt-button">导出 .txt</button>
+        <button id="import-txt-button">导入 .txt</button>
+        <button id="export-gral-button" data-requires="gral">导出 .gral</button>
+        <button id="import-gral-button" data-requires="gral">导入 .gral</button>
         <button id="sample-button">载入成绩示例</button>
         <button id="clear-button" class="danger">清空画布</button>
       </section>
     </aside>
+  </div>
+
+  <div id="choice-modal" class="input-modal" hidden>
+    <div class="input-dialog" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+      <h2 id="choice-title"></h2>
+      <div id="choice-options" class="choice-options"></div>
+    </div>
+  </div>
+
+  <div id="input-modal" class="input-modal" hidden>
+    <div class="input-dialog" role="dialog" aria-modal="true" aria-labelledby="input-title">
+      <h2 id="input-title">需要输入</h2>
+      <p id="input-prompt" class="input-prompt"></p>
+      <p id="input-node" class="hint"></p>
+      <input id="input-field" type="text" autocomplete="off">
+      <div class="input-actions">
+        <button id="input-cancel">取消</button>
+        <button id="input-confirm" class="primary">确定</button>
+      </div>
+    </div>
   </div>
 
   <aside id="code-modal" class="code-drawer" hidden aria-labelledby="code-modal-title">

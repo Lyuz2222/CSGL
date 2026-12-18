@@ -53,14 +53,21 @@ fn open_devtools(window: tauri::WebviewWindow) {
 
 /// 弹出原生保存对话框并写入文本；返回保存路径。
 #[tauri::command]
-async fn save_snack(app: AppHandle, contents: String) -> Result<Option<String>, String> {
+async fn save_text_file(
+    app: AppHandle,
+    contents: String,
+    default_name: String,
+    extensions: Vec<String>,
+    filter_name: String,
+) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
     app.dialog()
         .file()
-        .add_filter("CSGL 流程", &["snack"])
-        .set_file_name("flow.snack")
+        .add_filter(&filter_name, &extensions)
+        .set_file_name(&default_name)
         .save_file(move |path| {
             let _ = tx.send(path);
         });
@@ -75,13 +82,18 @@ async fn save_snack(app: AppHandle, contents: String) -> Result<Option<String>, 
 
 /// 弹出原生打开对话框并读取文本。
 #[tauri::command]
-async fn open_snack(app: AppHandle) -> Result<Option<String>, String> {
+async fn open_text_file(
+    app: AppHandle,
+    extensions: Vec<String>,
+    filter_name: String,
+) -> Result<Option<String>, String> {
     use tauri_plugin_dialog::DialogExt;
 
     let (tx, rx) = tokio::sync::oneshot::channel();
+    let extensions: Vec<&str> = extensions.iter().map(String::as_str).collect();
     app.dialog()
         .file()
-        .add_filter("CSGL 流程", &["snack", "json"])
+        .add_filter(&filter_name, &extensions)
         .pick_file(move |path| {
             let _ = tx.send(path);
         });
@@ -210,8 +222,8 @@ fn main() {
             sidecar_token,
             sidecar_port,
             open_devtools,
-            save_snack,
-            open_snack
+            save_text_file,
+            open_text_file
         ])
         .setup(|app| {
             let token = Uuid::new_v4().to_string();

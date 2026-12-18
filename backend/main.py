@@ -36,9 +36,11 @@ from backend.error_mapper import (
     CSGLRuntimeError,
     run_generated,
 )
+from backend.executor import NeedInputSignal
 from backend.expr_parser import ExpressionSyntaxError
 from backend.flow_loader import FlowLoadError, load_flow, parse_flow
 from backend.flow_validator import validate_flow
+from backend.gral_adapter import export_gral, import_gral
 
 _WEB_ROOT = files("backend").joinpath("web")
 _MAX_REQUEST_BYTES = 1_000_000
@@ -194,6 +196,12 @@ def _run(path: str, *, show_code: bool) -> int:
     except CSGLRuntimeError as exc:
         print(exc.issue.message, file=sys.stderr)
         return 1
+    except NeedInputSignal as exc:
+        print(
+            f"需要输入“{exc.prompt}”，请使用画布或桌面端运行。",
+            file=sys.stderr,
+        )
+        return 1
     except CSGLInternalError as exc:
         print(f"[CSGL 内部错误] {exc}", file=sys.stderr)
         return 1
@@ -306,10 +314,30 @@ def _run_snack(payload: dict[str, Any]) -> dict[str, Any]:
     except CodegenError as exc:
         return {"success": False, "error": f"[CSGL 内部错误] {exc}", "node_id": ""}
 
+    raw_inputs = payload.get("input_values", [])
+    if not isinstance(raw_inputs, list) or any(
+        not isinstance(value, str) for value in raw_inputs
+    ):
+        return {
+            "success": False,
+            "error": "input_values 必须是字符串数组",
+            "node_id": "",
+        }
+    input_values = list(raw_inputs)
+
     buffer = io.StringIO()
     try:
         with redirect_stdout(buffer):
-            run_generated(generated)
+            run_generated(generated, input_values=input_values)
+    except NeedInputSignal as exc:
+        return {
+            "success": False,
+            "need_input": True,
+            "prompt": exc.prompt,
+            "node_id": exc.node_id,
+            "input_count": len(input_values),
+            "output": buffer.getvalue(),
+        }
     except CSGLRuntimeError as exc:
         return {
             "success": False,
@@ -486,6 +514,10 @@ class CSGLRequestHandler(BaseHTTPRequestHandler):
                 self._handle_run_request()
             elif path == "/api/codegen":
                 self._handle_codegen_request()
+            elif path == "/api/gral/export":
+                self._handle_gral_export()
+            elif path == "/api/gral/import":
+                self._handle_gral_import()
             else:
                 self._send_json(
                     404,
@@ -564,6 +596,42 @@ class CSGLRequestHandler(BaseHTTPRequestHandler):
         payload = self._read_payload()
         if payload is not None:
             self._send_json(200, _codegen_snack(payload))
+
+    def _handle_gral_export(self) -> None:
+        """把当前流程导出为 GRAL 文本。"""
+        payload = self._read_payload()
+        if payload is None:
+            return
+        try:
+            text = export_gral(payload)
+        except Exception as exc:  # noqa: BLE001 - 适配层失败不静默断连
+            self._send_json(
+                500,
+                {"success": False, "error": f"[CSGL 内部错误] {exc}"},
+            )
+            return
+        self._send_json(200, {"success": True, "text": text})
+
+    def _handle_gral_import(self) -> None:
+        """把 GRAL 文本导入为流程；失败时返回结构化错误。"""
+        payload = self._read_payload()
+        if payload is None:
+            return
+        text = payload.get("text")
+        if not isinstance(text, str):
+            self._send_json(
+                400,
+                {"success": False, "error": "缺少 text 字段"},
+            )
+            return
+        result = import_gral(text)
+        if result.get("ok"):
+            self._send_json(200, {"success": True, "flow": result["flow"]})
+        else:
+            self._send_json(
+                200,
+                {"success": False, "error": result.get("error", "导入失败")},
+            )
 
     def _send_json(self, status: int, data: dict[str, Any]) -> None:
         """发送 UTF-8 JSON 响应。"""

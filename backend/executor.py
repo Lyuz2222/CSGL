@@ -12,17 +12,54 @@ import sys
 import threading
 from dataclasses import dataclass
 from types import CodeType
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from backend import config
 from backend.codegen import GeneratedCode
 
 
-def _safe_input(prompt: str = "") -> str:
-    """只在交互式终端读取输入，避免服务线程永久阻塞。"""
-    if not sys.stdin or not sys.stdin.isatty():
-        raise RuntimeError("输入节点需要交互式终端；Web/桌面模式暂不支持")
-    return builtins.input(prompt)
+class NeedInputSignal(Exception):
+    """执行中需要前端补充输入。"""
+
+    def __init__(
+        self,
+        prompt: str,
+        *,
+        node_id: str = "",
+        line: int = 0,
+        input_count: int = 0,
+    ) -> None:
+        self.prompt = prompt
+        self.node_id = node_id
+        self.line = line
+        self.input_count = input_count
+        super().__init__(f"需要输入：{prompt}")
+
+
+def _make_input(
+    input_values: Sequence[str],
+    source_map: Mapping[int, str],
+):
+    """创建按顺序消费 input_values 的 input()，耗尽时抛出 NeedInputSignal。"""
+    values = list(input_values)
+    index = 0
+
+    def _input(prompt: str = "") -> str:
+        nonlocal index
+        if index < len(values):
+            value = values[index]
+            index += 1
+            return value
+        frame = sys._getframe(1)
+        line = frame.f_lineno
+        raise NeedInputSignal(
+            str(prompt),
+            node_id=source_map.get(line, ""),
+            line=line,
+            input_count=index,
+        )
+
+    return _input
 
 
 @dataclass(frozen=True)
@@ -33,12 +70,15 @@ class ExecutionResult:
     source_map: Mapping[int, str]
 
 
-def build_globals() -> dict[str, Any]:
-    """构造当前模式白名单内的执行环境，并屏蔽其余内建。"""
+def build_globals(
+    input_values: Sequence[str] = (),
+    source_map: Mapping[int, str] | None = None,
+) -> dict[str, Any]:
+    """构造当前模式白名单内的执行环境，并注入受控 input。"""
     safe = {
         name: getattr(builtins, name) for name in config.safe_builtin_names()
     }
-    safe["input"] = _safe_input
+    safe["input"] = _make_input(input_values, source_map or {})
     # exec 在缺少 __builtins__ 时会自动注入完整内建模块；显式置空才能真正落实白名单。
     return {"__builtins__": {}, **safe}
 
@@ -91,14 +131,23 @@ def execute(
     source_map: Mapping[int, str],
     *,
     filename: str = "<csgl>",
+    input_values: Sequence[str] = (),
 ) -> ExecutionResult:
     """在内存中编译并执行代码，返回命名空间与 source_map。"""
     compiled = compile(code, filename, "exec")
-    environment = build_globals()
+    environment = build_globals(input_values, source_map)
     _exec_with_timeout(compiled, environment, config.execution_timeout())
     return ExecutionResult(globals=environment, source_map=dict(source_map))
 
 
-def execute_generated(generated: GeneratedCode) -> ExecutionResult:
+def execute_generated(
+    generated: GeneratedCode,
+    *,
+    input_values: Sequence[str] = (),
+) -> ExecutionResult:
     """执行 codegen 的输出。"""
-    return execute(generated.code, generated.source_map)
+    return execute(
+        generated.code,
+        generated.source_map,
+        input_values=input_values,
+    )
