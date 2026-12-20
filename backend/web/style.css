@@ -426,6 +426,48 @@ button:disabled {
   margin-bottom: 8px;
 }
 
+.debug-panel {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.debug-controls {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.debug-controls button {
+  width: auto;
+}
+
+.debug-vars-wrap {
+  max-height: 180px;
+  overflow: auto;
+}
+
+.debug-vars {
+  border-collapse: collapse;
+  font-size: 12px;
+  width: 100%;
+}
+
+.debug-vars td {
+  border-bottom: 1px solid var(--border);
+  padding: 3px 4px;
+  vertical-align: top;
+}
+
+.debug-vars td:first-child {
+  color: var(--muted);
+  width: 38%;
+}
+
+.node.debug-current .shape {
+  stroke: #f9a825;
+  stroke-width: 4;
+}
+
 .prop-row {
   display: flex;
   gap: 8px;

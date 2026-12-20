@@ -116,6 +116,10 @@ def run_generated(
     generated: GeneratedCode,
     *,
     input_values: Sequence[str] = (),
+    debug: bool = False,
+    max_steps: int | None = None,
+    trace_sink: list[dict[str, Any]] | None = None,
+    warning_sink: list[str] | None = None,
 ) -> ExecutionResult:
     """执行 codegen 输出，并把运行时异常映射为节点级中文错误。"""
     try:
@@ -123,6 +127,10 @@ def run_generated(
             generated.code,
             generated.source_map,
             input_values=input_values,
+            debug=debug,
+            max_steps=max_steps,
+            trace_sink=trace_sink,
+            warning_sink=warning_sink,
         )
     except NeedInputSignal:
         raise

@@ -324,11 +324,29 @@ def _run_snack(payload: dict[str, Any]) -> dict[str, Any]:
             "node_id": "",
         }
     input_values = list(raw_inputs)
+    debug = bool(payload.get("debug", False))
+    trace_sink: list[dict[str, Any]] = []
+    warning_sink: list[str] = []
+
+    def trace_fields() -> dict[str, Any]:
+        """调试模式下附加 trace 与 warning。"""
+        if not debug:
+            return {}
+        fields: dict[str, Any] = {"trace": trace_sink}
+        if warning_sink:
+            fields["trace_warning"] = warning_sink[0]
+        return fields
 
     buffer = io.StringIO()
     try:
         with redirect_stdout(buffer):
-            run_generated(generated, input_values=input_values)
+            run_generated(
+                generated,
+                input_values=input_values,
+                debug=debug,
+                trace_sink=trace_sink,
+                warning_sink=warning_sink,
+            )
     except NeedInputSignal as exc:
         return {
             "success": False,
@@ -337,24 +355,28 @@ def _run_snack(payload: dict[str, Any]) -> dict[str, Any]:
             "node_id": exc.node_id,
             "input_count": len(input_values),
             "output": buffer.getvalue(),
+            **trace_fields(),
         }
     except CSGLRuntimeError as exc:
         return {
             "success": False,
             "error": exc.issue.message,
             "node_id": exc.issue.node_id,
+            **trace_fields(),
         }
     except CSGLInternalError as exc:
         return {
             "success": False,
             "error": f"[CSGL 内部错误] {exc}",
             "node_id": "",
+            **trace_fields(),
         }
     return {
         "success": True,
         "output": buffer.getvalue(),
         "code": generated.code,
         "source_map": generated.source_map,
+        **trace_fields(),
     }
 
 
@@ -603,14 +625,14 @@ class CSGLRequestHandler(BaseHTTPRequestHandler):
         if payload is None:
             return
         try:
-            text = export_gral(payload)
+            result = export_gral(payload)
         except Exception as exc:  # noqa: BLE001 - 适配层失败不静默断连
             self._send_json(
                 500,
-                {"success": False, "error": f"[CSGL 内部错误] {exc}"},
+                {"ok": False, "error": f"[CSGL 内部错误] {exc}"},
             )
             return
-        self._send_json(200, {"success": True, "text": text})
+        self._send_json(200, result)
 
     def _handle_gral_import(self) -> None:
         """把 GRAL 文本导入为流程；失败时返回结构化错误。"""
@@ -624,14 +646,7 @@ class CSGLRequestHandler(BaseHTTPRequestHandler):
                 {"success": False, "error": "缺少 text 字段"},
             )
             return
-        result = import_gral(text)
-        if result.get("ok"):
-            self._send_json(200, {"success": True, "flow": result["flow"]})
-        else:
-            self._send_json(
-                200,
-                {"success": False, "error": result.get("error", "导入失败")},
-            )
+        self._send_json(200, import_gral(text))
 
     def _send_json(self, status: int, data: dict[str, Any]) -> None:
         """发送 UTF-8 JSON 响应。"""

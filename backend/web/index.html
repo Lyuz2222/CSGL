@@ -93,6 +93,22 @@
         <pre id="output-box" class="output"></pre>
       </section>
 
+      <section class="debug-panel">
+        <h2>调试</h2>
+        <div class="debug-controls">
+          <button id="debug-run" class="primary">调试运行</button>
+          <button id="debug-prev">上一步</button>
+          <button id="debug-next">下一步</button>
+          <button id="debug-play">播放</button>
+          <button id="debug-stop" class="danger">停止</button>
+        </div>
+        <div id="debug-status" class="hint">未开始调试</div>
+        <div id="debug-node" class="hint"></div>
+        <div class="debug-vars-wrap">
+          <table id="debug-vars" class="debug-vars"></table>
+        </div>
+      </section>
+
       <section class="io">
         <h2>文件</h2>
         <div class="history-buttons">

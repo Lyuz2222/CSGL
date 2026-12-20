@@ -108,6 +108,10 @@ let codegenResult = null;
 let codeLineElements = [];
 let codeModalOpen = false;
 let appMode = "standard";
+let debugTrace = [];
+let debugIndex = -1;
+let debugNodeId = null;
+let debugTimer = null;
 const HISTORY_LIMIT = 100;
 let undoStack = [];
 let redoStack = [];
@@ -173,6 +177,14 @@ const choiceModal = document.getElementById("choice-modal");
 const choiceTitle = document.getElementById("choice-title");
 const choiceOptions = document.getElementById("choice-options");
 const deleteNodeButton = document.getElementById("delete-node-button");
+const debugRunButton = document.getElementById("debug-run");
+const debugPrevButton = document.getElementById("debug-prev");
+const debugNextButton = document.getElementById("debug-next");
+const debugPlayButton = document.getElementById("debug-play");
+const debugStopButton = document.getElementById("debug-stop");
+const debugStatus = document.getElementById("debug-status");
+const debugNode = document.getElementById("debug-node");
+const debugVars = document.getElementById("debug-vars");
 
 function svgEl(tag, attributes = {}) {
   const element = document.createElementNS(SVG_NS, tag);
@@ -1158,6 +1170,7 @@ function drawNode(node) {
   const classes = ["node"];
   if (node.id === selectedId) classes.push("selected");
   if (node.id === errorNodeId) classes.push("error");
+  if (node.id === debugNodeId) classes.push("debug-current");
   if (EXPERIMENTAL_NODE_TYPES.has(node.type)) classes.push("experimental");
   if (FUNCTION_NODE_TYPES.has(node.type)) classes.push("function-node");
 
@@ -1643,8 +1656,12 @@ function renderCodeLines(code) {
 /** 根据当前选中节点高亮对应代码行。 */
 function updateCodeHighlight() {
   if (!codeModalOpen) return;
-  const lines =
-    codegenResult && selectedId ? codegenResult.nodeLines.get(selectedId) : null;
+  let lines = null;
+  if (debugTrace.length && debugIndex >= 0) {
+    lines = new Set([debugTrace[debugIndex].python_line]);
+  } else if (codegenResult && selectedId) {
+    lines = codegenResult.nodeLines.get(selectedId) || null;
+  }
   for (const element of codeLineElements) {
     const lineNumber = Number(element.dataset.line);
     element.classList.toggle(
@@ -1879,6 +1896,7 @@ function requestInput({ prompt, nodeId, inputCount }) {
 }
 
 async function runFlow() {
+  if (debugTrace.length) stopDebug();
   console.log("[CSGL] runFlow 开始", { nodes: state.nodes.length });
   errorBox.hidden = true;
   errorBox.textContent = "";
@@ -1947,6 +1965,137 @@ async function runFlow() {
     console.error(`[CSGL] 运行失败: ${error.message}`, error);
     outputBox.textContent = "";
     showError(`请求失败：${error.message}`);
+  }
+}
+
+function clearDebugPlay() {
+  if (debugTimer !== null) {
+    window.clearInterval(debugTimer);
+    debugTimer = null;
+  }
+  debugPlayButton.textContent = "播放";
+}
+
+function updateDebugPanel() {
+  if (!debugTrace.length || debugIndex < 0) {
+    debugStatus.textContent = "未开始调试";
+    debugNode.textContent = "";
+    debugVars.replaceChildren();
+    return;
+  }
+  const step = debugTrace[debugIndex];
+  const node = getNode(step.node_id);
+  debugStatus.textContent = `第 ${debugIndex + 1} / ${debugTrace.length} 步`;
+  debugNode.textContent = `${step.node_id} · ${
+    node && NODE_TYPES[node.type] ? NODE_TYPES[node.type].label : "未知节点"
+  } · Python 第 ${step.python_line} 行`;
+
+  debugVars.replaceChildren();
+  for (const [name, value] of Object.entries(step.vars || {}).sort(
+    ([left], [right]) => left.localeCompare(right),
+  )) {
+    const row = document.createElement("tr");
+    const key = document.createElement("td");
+    key.textContent = name;
+    const current = document.createElement("td");
+    current.textContent = JSON.stringify(value);
+    row.append(key, current);
+    debugVars.appendChild(row);
+  }
+}
+
+function showDebugStep(index) {
+  if (!debugTrace.length) return;
+  debugIndex = Math.max(0, Math.min(index, debugTrace.length - 1));
+  debugNodeId = debugTrace[debugIndex].node_id;
+  renderCanvas();
+  updateDebugPanel();
+  updateCodeHighlight();
+}
+
+function stopDebug() {
+  clearDebugPlay();
+  debugTrace = [];
+  debugIndex = -1;
+  debugNodeId = null;
+  renderCanvas();
+  updateDebugPanel();
+  updateCodeHighlight();
+}
+
+function toggleDebugPlay() {
+  if (debugTimer !== null) {
+    clearDebugPlay();
+    return;
+  }
+  if (!debugTrace.length) return;
+  debugPlayButton.textContent = "暂停";
+  debugTimer = window.setInterval(() => {
+    if (debugIndex >= debugTrace.length - 1) {
+      clearDebugPlay();
+      return;
+    }
+    showDebugStep(debugIndex + 1);
+  }, 500);
+}
+
+async function debugRun() {
+  stopDebug();
+  errorBox.hidden = true;
+  errorBox.textContent = "";
+  errorNodeId = null;
+  outputBox.textContent = "调试运行中…";
+  const inputValues = [];
+
+  try {
+    await ensureSidecar();
+    const endpoint = isTauriRuntime() ? "/api/execute" : "/api/run";
+    while (true) {
+      const payload = {
+        ...serializeFlow(),
+        input_values: inputValues,
+        debug: true,
+      };
+      const response = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = JSON.parse((await response.text()) || "{}");
+
+      if (data.need_input) {
+        const value = await requestInput({
+          prompt: data.prompt,
+          nodeId: data.node_id,
+          inputCount: data.input_count || inputValues.length,
+        });
+        if (value === null) {
+          outputBox.textContent = "";
+          return;
+        }
+        inputValues.push(value);
+        continue;
+      }
+
+      if (data.trace) debugTrace = data.trace;
+      if (data.trace_warning) console.warn("[CSGL] 调试轨迹", data.trace_warning);
+
+      if (data.success) {
+        outputBox.textContent = data.output || "（无输出）";
+        showDebugStep(0);
+      } else {
+        outputBox.textContent = "";
+        showError(data.error || "调试运行失败");
+        errorNodeId = data.node_id || null;
+        if (debugTrace.length) showDebugStep(debugTrace.length - 1);
+        else renderCanvas();
+      }
+      return;
+    }
+  } catch (error) {
+    console.error("[CSGL] 调试运行失败", error);
+    outputBox.textContent = "";
+    showError(`调试失败：${error.message}`);
   }
 }
 
@@ -2132,10 +2281,13 @@ async function exportGral() {
       body: JSON.stringify(serializeFlow()),
     });
     const data = JSON.parse((await response.text()) || "{}");
-    if (!response.ok || !data.success) {
+    if (!response.ok || !data.ok) {
       throw new Error(data.error || `请求失败（HTTP ${response.status}）`);
     }
-    await exportTextFile(data.text, {
+    if (data.warnings && data.warnings.length) {
+      console.warn("[CSGL] Gral 导出提示", data.warnings);
+    }
+    await exportTextFile(data.gral, {
       extension: "gral",
       filterName: "GRAL 文本",
     });
@@ -2154,7 +2306,7 @@ function importGral() {
         body: JSON.stringify({ text }),
       });
       const data = JSON.parse((await response.text()) || "{}");
-      if (!data.success) {
+      if (!data.ok) {
         throw new Error(data.error || "导入失败");
       }
       applySnackData(data.flow);
@@ -2370,6 +2522,16 @@ document.getElementById("run-button").addEventListener("click", () => {
     console.error("[CSGL] runFlow 未捕获异常", error);
   });
 });
+
+debugRunButton.addEventListener("click", () => {
+  debugRun().catch((error) => {
+    console.error("[CSGL] debugRun 未捕获异常", error);
+  });
+});
+debugPrevButton.addEventListener("click", () => showDebugStep(debugIndex - 1));
+debugNextButton.addEventListener("click", () => showDebugStep(debugIndex + 1));
+debugPlayButton.addEventListener("click", toggleDebugPlay);
+debugStopButton.addEventListener("click", stopDebug);
 document.getElementById("export-button").addEventListener("click", exportSnack);
 document.getElementById("export-txt-button").addEventListener("click", exportTxt);
 document.getElementById("import-txt-button").addEventListener("click", importTxt);
@@ -2505,6 +2667,7 @@ window.addEventListener("keydown", (event) => {
 });
 
 updateHistoryButtons();
+updateDebugPanel();
 appendArrowMarker();
 svg.appendChild(viewport);
 applyView();

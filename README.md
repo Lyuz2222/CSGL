@@ -13,6 +13,7 @@ CSGL（Casual Snack General-purpose Language）是一套面向中小学计算思
 - **Python 代码预览**：查看生成代码，并在点击画布节点时高亮对应代码行。
 - **输入节点联动**：执行到 `input` 节点时由画布弹窗收集输入，后端按顺序注入，不阻塞 stdin。
 - **撤销 / 重做**：支持 `Ctrl+Z`、`Ctrl+Y` / `Ctrl+Shift+Z` 与界面按钮。
+- **调试运行**：单步执行、播放/暂停、执行轨迹与变量监视，并与代码预览行高亮联动。
 - **多版本发行**：同一套代码产出 Standard、Education、Experimental 三个版本。
 - **极简依赖**：Python 3.10+，仅标准库 + [Lark](https://github.com/lark-parser/lark)；前端为原生 HTML/CSS/JS。
 
@@ -130,8 +131,8 @@ snack run examples/calc.snack --show-code
 ### 文本与 GRAL 交换
 
 - **.txt**：内容就是完整的 `.snack` JSON，只是后缀不同，可无损往返。
-- **.gral**：当前为保守线性文本格式。含 `if` / `loop` / 函数等非线性结构时会明确提示无法无损导出。
-- 拿到正式 `.gral` 样例后，只需替换 `backend/gral_adapter.py` 中的 `export_gral` / `import_gral` 内部实现，UI 与主流程无需改动。
+- **.gral**：导出可无损映射的 CSGL 子集（`start`、`end`、`assign`、`print`、`input`(int)、`if`），使用 `// CSGL-GRAL v1` 往返格式；完整 Graly 源码暂不支持直接导入。Gral 运行时只有 INT/BOOL，字符串、`out_char`、`loop`、函数与实验节点会返回 unsupported。Windows 下请使用 ASCII 临时路径，当前 Graly 对中文路径不可用。
+- `Graly.exe` 与编译产物不随仓库分发；若放在 `integrations/gral/bin/Graly.exe`，可选集成测试会自动运行，否则跳过。
 
 ### `.snack` 示例
 
@@ -173,6 +174,7 @@ python -m tests.test_serve
 python -m tests.test_teaching_nodes
 python -m tests.test_input_flow
 python -m tests.test_functions_and_experimental
+python -m tests.test_debug_trace
 python -m tests.test_frontend_contract
 python -m tests.test_modes
 python -m tests.test_acceptance

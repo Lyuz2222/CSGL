@@ -13,6 +13,11 @@ VALID_MODES: Final = frozenset({STANDARD, EDU, EXPERIMENTAL})
 
 EDU_TIMEOUT_SECONDS: Final = 3.0
 EXPERIMENTAL_TIMEOUT_SECONDS: Final = 10.0
+DEBUG_MAX_STEPS: Final = {
+    "edu": 500,
+    "standard": 2000,
+    "experimental": 5000,
+}
 
 BASE_BUILTIN_NAMES: Final = (
     "print",
@@ -104,3 +109,8 @@ def safe_builtin_names() -> tuple[str, ...]:
     if is_experimental():
         return BASE_BUILTIN_NAMES + EXPERIMENTAL_BUILTIN_NAMES
     return BASE_BUILTIN_NAMES
+
+
+def debug_max_steps() -> int:
+    """返回当前模式允许记录的最大调试步数。"""
+    return DEBUG_MAX_STEPS.get(current_mode(), DEBUG_MAX_STEPS["standard"])
