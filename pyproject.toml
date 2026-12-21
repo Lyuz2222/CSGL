@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csgl"
-version = "0.3.0"
+version = "0.4.0"
 description = "休闲小零食通用语言（CSGL）：流程图即程序的流程式编程语言"
 readme = "README.md"
 requires-python = ">=3.10"

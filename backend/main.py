@@ -29,6 +29,7 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import unquote
 
+from backend import config
 from backend.ast_builder import FlowValidationError, build_ast
 from backend.codegen import CodegenError, generate
 from backend.error_mapper import (
@@ -325,6 +326,11 @@ def _run_snack(payload: dict[str, Any]) -> dict[str, Any]:
         }
     input_values = list(raw_inputs)
     debug = bool(payload.get("debug", False))
+    max_steps = payload.get("max_steps")
+    if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
+        max_steps = None
+    else:
+        max_steps = min(max_steps, config.debug_max_steps())
     trace_sink: list[dict[str, Any]] = []
     warning_sink: list[str] = []
 
@@ -344,6 +350,7 @@ def _run_snack(payload: dict[str, Any]) -> dict[str, Any]:
                 generated,
                 input_values=input_values,
                 debug=debug,
+                max_steps=max_steps,
                 trace_sink=trace_sink,
                 warning_sink=warning_sink,
             )

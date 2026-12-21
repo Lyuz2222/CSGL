@@ -108,6 +108,11 @@ let codegenResult = null;
 let codeLineElements = [];
 let codeModalOpen = false;
 let appMode = "standard";
+let settingsValues = {};
+let settingsActiveGroup = "全部";
+let themeFavoriteIds = new Set();
+let customThemes = [];
+let autoSaveTimer = null;
 let debugTrace = [];
 let debugIndex = -1;
 let debugNodeId = null;
@@ -128,6 +133,947 @@ const CAPABILITIES = {
   edu: { functions: false, experimental: false, gral: false },
   experimental: { functions: true, experimental: true, gral: true },
 };
+
+const BASE_THEME_COLORS = {
+  "--bg": "#fffafd",
+  "--panel-bg": "#fff4f9",
+  "--text": "#3a2433",
+  "--muted": "#8a6a7d",
+  "--border": "#e6c9d8",
+  "--grid": "#f3dfe9",
+  "--node-bg": "#ffffff",
+  "--node-text": "#3a2433",
+  "--node-border": "#8e4a6b",
+  "--node-selected": "#d81b60",
+  "--edge": "#8e4a6b",
+  "--edge-selected": "#d81b60",
+  "--error": "#c62828",
+  "--debug": "#f9a825",
+  "--success": "#2e7d32",
+  "--code-bg": "#2b1b26",
+  "--code-text": "#ffe8f2",
+  "--code-highlight": "rgba(255, 213, 79, 0.38)",
+  "--accent": "#d81b60",
+};
+
+const THEME_ALIASES = {
+  "--bg": "--canvas",
+  "--panel-bg": "--panel",
+  "--node-bg": "--node-fill",
+  "--node-border": "--node-stroke",
+  "--node-selected": "--selection",
+  "--edge-selected": "--selection",
+  "--code-highlight": "--highlight-line",
+};
+
+function makeTheme(id, name, author, description, category, tags, overrides) {
+  return {
+    id,
+    name,
+    author,
+    description,
+    category,
+    tags,
+    colors: { ...BASE_THEME_COLORS, ...overrides },
+  };
+}
+
+const THEME_LIBRARY = [
+  makeTheme("candy", "Candy 糖果", "CSGL", "品牌糖果色，标准版默认。", "品牌", ["浅色", "糖果"], {}),
+  makeTheme("classroom", "Classroom 经典教室", "CSGL", "浅色高对比，适合课堂投影。", "浅色", ["教育", "高对比"], {
+    "--bg": "#ffffff", "--panel-bg": "#f1f3f4", "--text": "#1f2328",
+    "--muted": "#5f6b7a", "--border": "#c7ccd4", "--grid": "#e8eaed",
+    "--node-bg": "#ffffff", "--node-border": "#30343b", "--edge": "#30343b",
+    "--node-selected": "#0b57d0", "--accent": "#0b57d0", "--error": "#b3261e",
+    "--debug": "#b26a00", "--success": "#1b6b34", "--code-bg": "#0d1117",
+    "--code-text": "#e6edf3", "--code-highlight": "rgba(255, 214, 0, 0.45)",
+  }),
+  makeTheme("dark", "Dark Geek 暗夜极客", "CSGL", "深色 IDE 风格，实验版默认。", "深色", ["暗色", "极客"], {
+    "--bg": "#0f1419", "--panel-bg": "#161d24", "--text": "#e6edf3",
+    "--muted": "#9aa7b4", "--border": "#2b3640", "--grid": "#1b242d",
+    "--node-bg": "#1b242d", "--node-border": "#8fb3d9", "--edge": "#8fb3d9",
+    "--node-selected": "#58a6ff", "--accent": "#58a6ff", "--error": "#ff7b72",
+    "--debug": "#ffd54f", "--code-bg": "#0b0f14", "--code-text": "#e6edf3",
+  }),
+  makeTheme("high-contrast", "High Contrast 高对比", "CSGL", "黑白高对比，无障碍与投影备用。", "高对比", ["无障碍", "投影"], {
+    "--bg": "#ffffff", "--panel-bg": "#ffffff", "--text": "#000000",
+    "--muted": "#333333", "--border": "#000000", "--grid": "#dddddd",
+    "--node-bg": "#ffffff", "--node-border": "#000000", "--edge": "#000000",
+    "--node-selected": "#0000cc", "--accent": "#0000cc", "--error": "#b00020",
+    "--debug": "#b00020", "--code-bg": "#000000", "--code-text": "#ffffff",
+    "--code-highlight": "#ffeb3b",
+  }),
+  makeTheme("solarized", "Solarized Light", "Ethan Schoonover", "经典暖色低刺激配色。", "复古", ["浅色", "暖色"], {
+    "--bg": "#fdf6e3", "--panel-bg": "#eee8d5", "--text": "#073642",
+    "--muted": "#586e75", "--border": "#93a1a1", "--grid": "#e6dfc8",
+    "--node-bg": "#fffdf5", "--node-border": "#268bd2", "--edge": "#268bd2",
+    "--node-selected": "#d33682", "--accent": "#d33682", "--error": "#dc322f",
+    "--debug": "#b58900", "--code-bg": "#002b36", "--code-text": "#93a1a1",
+  }),
+  makeTheme("nord", "Nord", "Arctic Ice Studio", "冷静的蓝灰色极简风。", "深色", ["蓝灰", "极简"], {
+    "--bg": "#2e3440", "--panel-bg": "#3b4252", "--text": "#eceff4",
+    "--muted": "#d8dee9", "--border": "#4c566a", "--grid": "#3b4252",
+    "--node-bg": "#3b4252", "--node-border": "#88c0d0", "--edge": "#88c0d0",
+    "--node-selected": "#81a1c1", "--accent": "#88c0d0", "--error": "#bf616a",
+    "--debug": "#ebcb8b", "--code-bg": "#242933", "--code-text": "#e5e9f0",
+  }),
+  makeTheme("dracula", "Dracula", "Zeno Rocha", "高饱和紫青暗色主题。", "深色", ["紫色", "暗色"], {
+    "--bg": "#282a36", "--panel-bg": "#343746", "--text": "#f8f8f2",
+    "--muted": "#6272a4", "--border": "#44475a", "--grid": "#343746",
+    "--node-bg": "#343746", "--node-border": "#bd93f9", "--edge": "#8be9fd",
+    "--node-selected": "#ff79c6", "--accent": "#ff79c6", "--error": "#ff5555",
+    "--debug": "#f1fa8c", "--code-bg": "#21222c", "--code-text": "#f8f8f2",
+  }),
+  makeTheme("catppuccin", "Catppuccin Mocha", "Catppuccin", "柔和低对比的暗色系。", "深色", ["粉紫", "柔和"], {
+    "--bg": "#1e1e2e", "--panel-bg": "#181825", "--text": "#cdd6f4",
+    "--muted": "#a6adc8", "--border": "#313244", "--grid": "#313244",
+    "--node-bg": "#313244", "--node-border": "#cba6f7", "--edge": "#89b4fa",
+    "--node-selected": "#f5c2e7", "--accent": "#f5c2e7", "--error": "#f38ba8",
+    "--debug": "#f9e2af", "--code-bg": "#11111b", "--code-text": "#cdd6f4",
+  }),
+  makeTheme("tokyo-night", "Tokyo Night", "enkia", "东京夜景的蓝紫霓虹。", "深色", ["蓝紫", "霓虹"], {
+    "--bg": "#1a1b26", "--panel-bg": "#16161e", "--text": "#c0caf5",
+    "--muted": "#565f89", "--border": "#292e42", "--grid": "#1f2335",
+    "--node-bg": "#24283b", "--node-border": "#7aa2f7", "--edge": "#bb9af7",
+    "--node-selected": "#7dcfff", "--accent": "#7dcfff", "--error": "#f7768e",
+    "--debug": "#e0af68", "--code-bg": "#16161e", "--code-text": "#c0caf5",
+  }),
+  makeTheme("monokai", "Monokai", "Wimer Hazenberg", "经典高饱和代码配色。", "复古", ["代码", "高饱和"], {
+    "--bg": "#272822", "--panel-bg": "#1e1f1c", "--text": "#f8f8f2",
+    "--muted": "#a6a69c", "--border": "#49483e", "--grid": "#3e3d32",
+    "--node-bg": "#3e3d32", "--node-border": "#a6e22e", "--edge": "#f92672",
+    "--node-selected": "#66d9ef", "--accent": "#66d9ef", "--error": "#f92672",
+    "--debug": "#e6db74", "--code-bg": "#1e1f1c", "--code-text": "#f8f8f2",
+  }),
+  makeTheme("paper", "Paper 纸张", "CSGL", "米白纸张与墨色，适合阅读。", "浅色", ["纸张", "阅读"], {
+    "--bg": "#f8f5ec", "--panel-bg": "#efe9dc", "--text": "#2f2a24",
+    "--muted": "#7a7163", "--border": "#d8cfbf", "--grid": "#eee7d9",
+    "--node-bg": "#fffdf8", "--node-border": "#6b5b45", "--edge": "#8a6f4d",
+    "--node-selected": "#8a5a2b", "--accent": "#8a5a2b", "--error": "#a33a2a",
+    "--debug": "#b07d2b", "--code-bg": "#2f2a24", "--code-text": "#f8f5ec",
+  }),
+  makeTheme("neon", "Neon 霓虹", "CSGL", "高饱和霓虹，适合演示与实验。", "霓虹", ["霓虹", "演示"], {
+    "--bg": "#0b0b16", "--panel-bg": "#12122a", "--text": "#f2f0ff",
+    "--muted": "#8f8bd0", "--border": "#2d2a6b", "--grid": "#1a1840",
+    "--node-bg": "#171636", "--node-border": "#ff2fd0", "--edge": "#00f0ff",
+    "--node-selected": "#ff2fd0", "--accent": "#ff2fd0", "--error": "#ff3b6b",
+    "--debug": "#ffe600", "--code-bg": "#070711", "--code-text": "#f2f0ff",
+  }),
+  makeTheme("sakura", "Sakura 樱花", "CSGL", "柔和樱花粉，适合轻量课堂。", "浅色", ["粉色", "柔和"], {
+    "--bg": "#fff7fa", "--panel-bg": "#ffeaf2", "--text": "#4a2b38",
+    "--muted": "#9a6b80", "--border": "#f2c6d8", "--grid": "#fbe3ec",
+    "--node-bg": "#ffffff", "--node-border": "#d46a8f", "--edge": "#d46a8f",
+    "--node-selected": "#c2185b", "--accent": "#c2185b", "--error": "#b00020",
+    "--debug": "#c98a00", "--code-bg": "#3b1f2b", "--code-text": "#ffe8f2",
+  }),
+  makeTheme("ocean", "Ocean 海洋", "CSGL", "清爽海蓝，适合长时间阅读。", "自然", ["蓝色", "清新"], {
+    "--bg": "#eef7fb", "--panel-bg": "#dff0f7", "--text": "#0b3346",
+    "--muted": "#4d7a8c", "--border": "#a9cfdd", "--grid": "#dcecf3",
+    "--node-bg": "#ffffff", "--node-border": "#147d9e", "--edge": "#147d9e",
+    "--node-selected": "#006d8f", "--accent": "#006d8f", "--error": "#b3261e",
+    "--debug": "#b26a00", "--code-bg": "#062a3a", "--code-text": "#d9f2fb",
+  }),
+  makeTheme("matrix", "Matrix 矩阵", "CSGL", "绿色终端风，实验性展示。", "霓虹", ["绿色", "终端"], {
+    "--bg": "#050805", "--panel-bg": "#0a140a", "--text": "#b7ffb7",
+    "--muted": "#4f8a4f", "--border": "#1e4d1e", "--grid": "#0d1f0d",
+    "--node-bg": "#0b160b", "--node-border": "#33ff33", "--edge": "#33ff33",
+    "--node-selected": "#7dff7d", "--accent": "#7dff7d", "--error": "#ff5555",
+    "--debug": "#d4ff33", "--code-bg": "#020402", "--code-text": "#b7ffb7",
+  }),
+];
+
+const THEMES = THEME_LIBRARY.map((theme) => theme.id);
+const DEFAULT_THEME = {
+  standard: "candy",
+  edu: "classroom",
+  experimental: "dark",
+};
+
+function getTheme(themeId) {
+  return (
+    [...THEME_LIBRARY, ...customThemes].find((theme) => theme.id === themeId) ||
+    THEME_LIBRARY[0]
+  );
+}
+
+function deriveThemeColors(theme) {
+  const colors = { ...theme.colors };
+  const derived = {
+    "--toolbar": colors["--panel-bg"],
+    "--surface": colors["--node-bg"],
+    "--surface-2": colors["--panel-bg"],
+    "--code-muted": colors["--muted"],
+    "--shadow": "rgba(0, 0, 0, 0.2)",
+    "--danger": colors["--error"],
+  };
+  for (const [canonical, legacy] of Object.entries(THEME_ALIASES)) {
+    if (colors[canonical] !== undefined) derived[legacy] = colors[canonical];
+  }
+  return { ...derived, ...colors };
+}
+
+function applyTheme(name, persist = false) {
+  const theme = getTheme(name);
+  document.documentElement.dataset.theme = theme.id;
+  for (const [variable, value] of Object.entries(deriveThemeColors(theme))) {
+    document.documentElement.style.setProperty(variable, value);
+  }
+  if (themeSelect) themeSelect.value = theme.id;
+  if (persist) localStorage.setItem("csgl-theme", theme.id);
+}
+
+function initTheme() {
+  const legacy = localStorage.getItem("csgl-theme");
+  const explicit = legacy || settingsValues["appearance.theme"];
+  const theme = getTheme(explicit || DEFAULT_THEME[appMode] || "candy").id;
+  settingsValues["appearance.theme"] = theme;
+  applyTheme(theme);
+  saveSettings();
+  renderThemeMarket();
+}
+
+function updateStatusBar() {
+  if (statusZoom) statusZoom.textContent = `${Math.round(view.scale * 100)}%`;
+  if (statusSelection) {
+    const edge =
+      selectedEdgeIndex !== null ? state.edges[selectedEdgeIndex] : null;
+    const node = getNode(selectedId);
+    if (edge) {
+      statusSelection.textContent = `连线 ${edge.from} → ${edge.to}`;
+    } else if (node) {
+      statusSelection.textContent = `${node.id} · ${
+        NODE_TYPES[node.type] ? NODE_TYPES[node.type].label : node.type
+      }`;
+    } else {
+      statusSelection.textContent = "未选中";
+    }
+  }
+  if (statusMode) {
+    statusMode.textContent = (MODE_META[appMode] || MODE_META.standard).label;
+  }
+  if (statusDebug) {
+    statusDebug.textContent =
+      debugTrace.length && debugIndex >= 0
+        ? `调试：第 ${debugIndex + 1}/${debugTrace.length} 步`
+        : "调试：未开始";
+  }
+}
+
+const SETTINGS_STORAGE_KEY = "csgl-settings";
+const SETTINGS_VERSION = 1;
+const SETTINGS_SCHEMA = [];
+
+function registerSetting(definition) {
+  SETTINGS_SCHEMA.push(definition);
+  return definition;
+}
+
+function settingsDefaults() {
+  return Object.fromEntries(
+    SETTINGS_SCHEMA.map((item) => [item.key, item.defaultValue]),
+  );
+}
+
+function loadSettings() {
+  const defaults = settingsDefaults();
+  try {
+    const raw = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "null");
+    if (!raw || typeof raw !== "object" || !raw.values) return defaults;
+    const migrated = raw.version === SETTINGS_VERSION ? raw.values : {};
+    return { ...defaults, ...migrated };
+  } catch (error) {
+    console.warn("[CSGL] 设置解析失败，使用默认值", error);
+    return defaults;
+  }
+}
+
+function saveSettings() {
+  localStorage.setItem(
+    SETTINGS_STORAGE_KEY,
+    JSON.stringify({ version: SETTINGS_VERSION, values: settingsValues }),
+  );
+}
+
+function getSetting(key) {
+  if (key in settingsValues) return settingsValues[key];
+  const definition = SETTINGS_SCHEMA.find((item) => item.key === key);
+  return definition ? definition.defaultValue : undefined;
+}
+
+function setSetting(key, value, { persist = true, apply = true } = {}) {
+  settingsValues[key] = value;
+  if (persist) saveSettings();
+  if (apply) {
+    const definition = SETTINGS_SCHEMA.find((item) => item.key === key);
+    if (definition && typeof definition.apply === "function") {
+      definition.apply(value);
+    }
+  }
+}
+
+function applyAllSettings() {
+  for (const definition of SETTINGS_SCHEMA) {
+    if (typeof definition.apply === "function") {
+      definition.apply(settingsValues[definition.key]);
+    }
+  }
+}
+
+function settingRequirementMet(definition) {
+  if (!definition.requires) return true;
+  if (definition.requires === "experimental") return appMode === "experimental";
+  if (definition.requires === "function") {
+    return Boolean(CAPABILITIES[appMode] && CAPABILITIES[appMode].functions);
+  }
+  return true;
+}
+
+function setupAutoSave() {
+  if (autoSaveTimer !== null) {
+    window.clearInterval(autoSaveTimer);
+    autoSaveTimer = null;
+  }
+  if (!getSetting("general.autoSave")) return;
+  const seconds = Math.max(
+    5,
+    Number(getSetting("general.autoSaveInterval")) || 30,
+  );
+  autoSaveTimer = window.setInterval(() => {
+    localStorage.setItem("csgl-draft", JSON.stringify(serializeFlow()));
+  }, seconds * 1000);
+}
+
+function restoreDraftIfNeeded() {
+  if (!getSetting("general.restoreDraft")) return;
+  try {
+    const draft = JSON.parse(localStorage.getItem("csgl-draft") || "null");
+    if (!draft || !Array.isArray(draft.nodes) || !Array.isArray(draft.edges)) {
+      return;
+    }
+    state.version = draft.version || "0.1";
+    state.nodes = draft.nodes;
+    state.edges = draft.edges;
+  } catch (error) {
+    console.warn("[CSGL] 草稿恢复失败", error);
+  }
+}
+
+function registerCoreSettings() {
+  registerSetting({
+    key: "general.confirmDelete", group: "通用", level: "basic",
+    type: "boolean", label: "删除前确认", defaultValue: true,
+    description: "删除节点或连接线前弹出确认。",
+  });
+  registerSetting({
+    key: "general.autoSave", group: "通用", level: "advanced",
+    type: "boolean", label: "自动保存草稿", defaultValue: false,
+    description: "定期把当前流程写入本地草稿。", apply: setupAutoSave,
+  });
+  registerSetting({
+    key: "general.autoSaveInterval", group: "通用", level: "advanced",
+    type: "number", label: "自动保存间隔（秒）", defaultValue: 30,
+    min: 5, max: 600, step: 5, apply: setupAutoSave,
+  });
+  registerSetting({
+    key: "general.restoreDraft", group: "通用", level: "advanced",
+    type: "boolean", label: "启动时恢复草稿", defaultValue: true,
+  });
+  registerSetting({
+    key: "general.recentFiles", group: "通用", level: "advanced",
+    type: "number", label: "最近文件数量", defaultValue: 5,
+    min: 0, max: 20, description: "预留项，当前版本不展示最近文件列表。",
+  });
+  registerSetting({
+    key: "general.language", group: "通用", level: "advanced",
+    type: "select", label: "界面语言", defaultValue: "zh-CN",
+    options: [
+      { value: "zh-CN", label: "简体中文" },
+      { value: "en-US", label: "English（占位）" },
+    ],
+    description: "语言切换为占位项，当前仅提供中文界面。",
+  });
+
+  registerSetting({
+    key: "appearance.theme", group: "外观", level: "basic",
+    type: "select", label: "美术风格", defaultValue: "",
+    options: [
+      { value: "", label: "按版本默认" },
+      ...THEME_LIBRARY.map((theme) => ({ value: theme.id, label: theme.name })),
+    ],
+    apply: (value) => {
+      if (value) applyTheme(value, true);
+    },
+  });
+  registerSetting({
+    key: "appearance.zoom", group: "外观", level: "basic",
+    type: "number", label: "界面缩放", defaultValue: 1,
+    min: 0.8, max: 1.3, step: 0.05,
+    apply: (value) => { appElement.style.zoom = String(value); },
+  });
+  registerSetting({
+    key: "appearance.fontSize", group: "外观", level: "basic",
+    type: "number", label: "字体大小（px）", defaultValue: 14,
+    min: 11, max: 20, step: 1,
+    apply: (value) => {
+      document.documentElement.style.setProperty("--ui-font-size", `${value}px`);
+    },
+  });
+  registerSetting({
+    key: "appearance.fontFamily", group: "外观", level: "basic",
+    type: "select", label: "字体族", defaultValue: "system",
+    options: [
+      { value: "system", label: "系统" },
+      { value: "mono", label: "等宽" },
+      { value: "rounded", label: "圆体" },
+    ],
+    apply: (value) => {
+      const families = {
+        system: '"Segoe UI", "Microsoft YaHei", system-ui, sans-serif',
+        mono: 'Consolas, "Courier New", monospace',
+        rounded: '"Comic Sans MS", "Microsoft YaHei", system-ui, sans-serif',
+      };
+      document.documentElement.style.setProperty(
+        "--ui-font-family",
+        families[value] || families.system,
+      );
+    },
+  });
+  registerSetting({
+    key: "appearance.animations", group: "外观", level: "advanced",
+    type: "boolean", label: "界面动画", defaultValue: true,
+    apply: (value) => document.body.classList.toggle("no-animations", !value),
+  });
+  registerSetting({
+    key: "appearance.compact", group: "外观", level: "advanced",
+    type: "boolean", label: "紧凑模式", defaultValue: false,
+    apply: (value) => document.body.classList.toggle("compact", Boolean(value)),
+  });
+
+  registerSetting({
+    key: "canvas.snapEnabled", group: "画布", level: "basic",
+    type: "boolean", label: "启用磁吸吸附", defaultValue: true,
+    apply: (value) => {
+      const toggle = document.getElementById("snapToggle");
+      if (toggle) toggle.checked = Boolean(value);
+    },
+  });
+  registerSetting({
+    key: "canvas.snapDistance", group: "画布", level: "advanced",
+    type: "number", label: "磁吸距离（px）", defaultValue: 20,
+    min: 5, max: 80, step: 1,
+  });
+  registerSetting({
+    key: "canvas.gridVisible", group: "画布", level: "basic",
+    type: "boolean", label: "显示网格", defaultValue: true,
+    apply: (value) => canvasWrap.classList.toggle("grid-hidden", !value),
+  });
+  registerSetting({
+    key: "canvas.gridSize", group: "画布", level: "advanced",
+    type: "number", label: "网格大小（px）", defaultValue: 24,
+    min: 8, max: 80, step: 4,
+  });
+  registerSetting({
+    key: "canvas.zoomSensitivity", group: "画布", level: "advanced",
+    type: "number", label: "滚轮缩放灵敏度", defaultValue: 1,
+    min: 0.2, max: 3, step: 0.1,
+  });
+  registerSetting({
+    key: "canvas.continuousPlacement", group: "画布", level: "advanced",
+    type: "boolean", label: "连续放置模式", defaultValue: false,
+    description: "放置一个节点后继续保持该类型的放置模式。",
+  });
+  registerSetting({
+    key: "canvas.showNodeId", group: "画布", level: "basic",
+    type: "boolean", label: "节点显示 ID", defaultValue: true,
+  });
+  registerSetting({
+    key: "canvas.showSummary", group: "画布", level: "basic",
+    type: "boolean", label: "节点显示摘要", defaultValue: true,
+  });
+  registerSetting({
+    key: "canvas.edgeWidth", group: "画布", level: "advanced",
+    type: "number", label: "连线粗细", defaultValue: 2,
+    min: 1, max: 6, step: 1,
+    apply: (value) => {
+      document.documentElement.style.setProperty("--edge-width", String(value));
+    },
+  });
+
+  registerSetting({
+    key: "runtime.debugSpeed", group: "运行与调试", level: "basic",
+    type: "number", label: "调试播放速度（ms）", defaultValue: 500,
+    min: 100, max: 3000, step: 100,
+  });
+  registerSetting({
+    key: "runtime.maxTraceSteps", group: "运行与调试", level: "advanced",
+    type: "number", label: "最大 trace 步数", defaultValue: 2000,
+    min: 10, max: 5000, step: 10,
+    description: "后端仍会按当前版本的上限再次截断。",
+  });
+  registerSetting({
+    key: "runtime.highlightTrace", group: "运行与调试", level: "basic",
+    type: "boolean", label: "高亮执行轨迹", defaultValue: true,
+  });
+  registerSetting({
+    key: "runtime.clearOutput", group: "运行与调试", level: "basic",
+    type: "boolean", label: "运行前清空输出", defaultValue: true,
+  });
+  registerSetting({
+    key: "runtime.showLocalVars", group: "运行与调试", level: "advanced",
+    type: "boolean", label: "变量面板显示局部变量", defaultValue: true,
+    description: "当前后端快照已合并局部变量，此项为后续细化预留。",
+  });
+
+  registerSetting({
+    key: "code.fontSize", group: "代码预览", level: "basic",
+    type: "number", label: "代码字号（px）", defaultValue: 12,
+    min: 9, max: 20, step: 1,
+    apply: (value) => {
+      document.documentElement.style.setProperty(
+        "--code-font-size",
+        `${value}px`,
+      );
+    },
+  });
+  registerSetting({
+    key: "code.wrap", group: "代码预览", level: "basic",
+    type: "boolean", label: "自动换行", defaultValue: false,
+    apply: (value) => {
+      const element = document.getElementById("code-view");
+      if (element) element.classList.toggle("wrap", Boolean(value));
+    },
+  });
+  registerSetting({
+    key: "code.lineNumbers", group: "代码预览", level: "basic",
+    type: "boolean", label: "显示行号", defaultValue: true,
+    apply: (value) => {
+      const element = document.getElementById("code-view");
+      if (element) element.classList.toggle("no-line-numbers", !value);
+    },
+  });
+  registerSetting({
+    key: "code.position", group: "代码预览", level: "advanced",
+    type: "select", label: "代码面板位置", defaultValue: "right",
+    options: [
+      { value: "right", label: "右侧" },
+      { value: "bottom", label: "底部" },
+    ],
+    apply: (value) => {
+      if (codeModal) codeModal.classList.toggle("bottom", value === "bottom");
+    },
+  });
+  registerSetting({
+    key: "code.clickHighlight", group: "代码预览", level: "basic",
+    type: "boolean", label: "点击节点高亮代码", defaultValue: true,
+  });
+
+  registerSetting({
+    key: "files.defaultExtension", group: "文件与兼容", level: "basic",
+    type: "select", label: "默认导出后缀", defaultValue: "snack",
+    options: [
+      { value: "snack", label: ".snack" },
+      { value: "txt", label: ".txt" },
+    ],
+  });
+  registerSetting({
+    key: "files.gralWarning", group: "文件与兼容", level: "advanced",
+    type: "boolean", label: "导出 .gral 时提示不支持项", defaultValue: true,
+  });
+  registerSetting({
+    key: "files.asciiPathHint", group: "文件与兼容", level: "advanced",
+    type: "boolean", label: "提示 Graly 需要 ASCII 路径", defaultValue: true,
+  });
+
+  registerSetting({
+    key: "security.allowThemeChange", group: "安全与版本", level: "basic",
+    type: "boolean", label: "允许学生更改主题", defaultValue: true,
+    description: "关闭后主题选择与外观市场应用按钮会被禁用。",
+    apply: (value) => {
+      if (themeSelect) themeSelect.disabled = !value;
+    },
+  });
+  registerSetting({
+    key: "security.experimentalFeatures", group: "安全与版本",
+    level: "experimental", type: "boolean", label: "实验性功能开关",
+    defaultValue: false, requires: "experimental",
+    description: "仅实验版可用；不影响后端节点权限。",
+  });
+  registerSetting({
+    key: "security.tokenStatus", group: "安全与版本", level: "basic",
+    type: "info", label: "Token 状态", defaultValue: "",
+    description: "Token 由 Rust 在运行时生成，不写入磁盘或 .snack。",
+  });
+  registerSetting({
+    key: "security.eduSandboxInfo", group: "安全与版本", level: "basic",
+    type: "info", label: "教育版沙盒", defaultValue: "",
+    description: "教育版继续使用白名单沙盒、执行超时和节点白名单。",
+  });
+}
+
+function loadThemeFavorites() {
+  try {
+    themeFavoriteIds = new Set(
+      JSON.parse(localStorage.getItem("csgl-theme-favorites") || "[]"),
+    );
+  } catch {
+    themeFavoriteIds = new Set();
+  }
+}
+
+function saveThemeFavorites() {
+  localStorage.setItem(
+    "csgl-theme-favorites",
+    JSON.stringify([...themeFavoriteIds]),
+  );
+}
+
+function loadCustomThemes() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("csgl-theme-custom") || "[]");
+    customThemes = Array.isArray(parsed)
+      ? parsed.filter((theme) => theme && theme.id && theme.colors)
+      : [];
+  } catch {
+    customThemes = [];
+  }
+}
+
+function saveCustomThemes() {
+  localStorage.setItem("csgl-theme-custom", JSON.stringify(customThemes));
+}
+
+function renderThemeSelect() {
+  if (!themeSelect) return;
+  themeSelect.replaceChildren();
+  for (const theme of [...THEME_LIBRARY, ...customThemes]) {
+    const option = document.createElement("option");
+    option.value = theme.id;
+    option.textContent = theme.name;
+    themeSelect.appendChild(option);
+  }
+  const current = document.documentElement.dataset.theme || "candy";
+  themeSelect.value = getTheme(current).id;
+}
+
+function renderSettingRow(definition) {
+  const available = settingRequirementMet(definition);
+  const row = document.createElement("div");
+  row.className = "setting-row";
+  if (!available) row.classList.add("disabled");
+
+  const head = document.createElement("div");
+  head.className = "setting-head";
+  const label = document.createElement("span");
+  label.className = "setting-label";
+  label.textContent = definition.label;
+  const level = document.createElement("span");
+  level.className = "hint";
+  level.textContent = definition.level;
+  head.append(label, level);
+  row.appendChild(head);
+
+  if (definition.description) {
+    const description = document.createElement("p");
+    description.className = "setting-desc";
+    description.textContent = definition.description;
+    row.appendChild(description);
+  }
+
+  const control = document.createElement("div");
+  control.className = "setting-control";
+  const value = settingsValues[definition.key];
+
+  if (definition.type === "boolean") {
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = Boolean(value);
+    input.disabled = !available;
+    input.addEventListener("change", () => {
+      setSetting(definition.key, input.checked);
+    });
+    control.appendChild(input);
+  } else if (definition.type === "select") {
+    const select = document.createElement("select");
+    for (const option of definition.options || []) {
+      const item = document.createElement("option");
+      item.value = option.value;
+      item.textContent = option.label;
+      select.appendChild(item);
+    }
+    select.value = value;
+    select.disabled = !available;
+    select.addEventListener("change", () => {
+      setSetting(definition.key, select.value);
+      if (definition.key === "appearance.theme") renderThemeMarket();
+    });
+    control.appendChild(select);
+  } else if (definition.type === "number") {
+    const input = document.createElement("input");
+    input.type = "number";
+    if (definition.min !== undefined) input.min = String(definition.min);
+    if (definition.max !== undefined) input.max = String(definition.max);
+    if (definition.step !== undefined) input.step = String(definition.step);
+    input.value = String(value);
+    input.disabled = !available;
+    input.addEventListener("change", () => {
+      let parsed = Number(input.value);
+      if (!Number.isFinite(parsed)) parsed = definition.defaultValue;
+      if (definition.min !== undefined) parsed = Math.max(definition.min, parsed);
+      if (definition.max !== undefined) parsed = Math.min(definition.max, parsed);
+      input.value = String(parsed);
+      setSetting(definition.key, parsed);
+    });
+    control.appendChild(input);
+  } else if (definition.type === "text") {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = String(value || "");
+    input.disabled = !available;
+    input.addEventListener("change", () => {
+      setSetting(definition.key, input.value);
+    });
+    control.appendChild(input);
+  } else if (definition.type === "info") {
+    const info = document.createElement("span");
+    info.className = "hint";
+    info.textContent = definition.description || "";
+    control.appendChild(info);
+  }
+
+  if (!available) {
+    const note = document.createElement("span");
+    note.className = "setting-version-note";
+    note.textContent = "受当前版本限制";
+    control.appendChild(note);
+  }
+
+  row.appendChild(control);
+  return row;
+}
+
+function renderSettings() {
+  if (!settingsList) return;
+  const query = (settingsSearch.value || "").trim().toLowerCase();
+  const level = settingsLevel.value || "all";
+  const groups = [
+    "全部",
+    ...new Set(SETTINGS_SCHEMA.map((item) => item.group)),
+  ];
+
+  settingsGroups.replaceChildren();
+  for (const group of groups) {
+    const button = document.createElement("button");
+    button.textContent = group;
+    if (group === settingsActiveGroup) button.classList.add("active");
+    button.addEventListener("click", () => {
+      settingsActiveGroup = group;
+      renderSettings();
+    });
+    settingsGroups.appendChild(button);
+  }
+
+  settingsList.replaceChildren();
+  for (const definition of SETTINGS_SCHEMA) {
+    if (
+      settingsActiveGroup !== "全部" &&
+      definition.group !== settingsActiveGroup
+    ) {
+      continue;
+    }
+    if (level !== "all" && definition.level !== level) continue;
+    const haystack = `${definition.label} ${
+      definition.description || ""
+    } ${definition.key}`.toLowerCase();
+    if (query && !haystack.includes(query)) continue;
+    settingsList.appendChild(renderSettingRow(definition));
+  }
+}
+
+function renderThemeMarket() {
+  if (!themeGrid) return;
+  const query = (themeSearch.value || "").trim().toLowerCase();
+  const category = themeCategory.value || "all";
+  const themes = [...THEME_LIBRARY, ...customThemes];
+
+  const categories = ["all", ...new Set(themes.map((theme) => theme.category))];
+  const previousCategory = themeCategory.value;
+  themeCategory.replaceChildren();
+  for (const item of categories) {
+    const option = document.createElement("option");
+    option.value = item;
+    option.textContent = item === "all" ? "全部分类" : item;
+    themeCategory.appendChild(option);
+  }
+  themeCategory.value = categories.includes(previousCategory)
+    ? previousCategory
+    : "all";
+
+  themeGrid.replaceChildren();
+  const activeTheme = document.documentElement.dataset.theme;
+  for (const theme of themes) {
+    if (category !== "all" && theme.category !== category) continue;
+    const haystack = `${theme.name} ${theme.description} ${theme.tags.join(" ")}`.toLowerCase();
+    if (query && !haystack.includes(query)) continue;
+
+    const card = document.createElement("div");
+    card.className = "theme-card";
+    card.dataset.theme = theme.id;
+    if (theme.id === activeTheme) card.classList.add("active");
+
+    const preview = document.createElement("div");
+    preview.className = "theme-preview";
+    preview.style.background = theme.colors["--bg"];
+    const first = document.createElement("div");
+    first.className = "preview-node";
+    first.style.background = theme.colors["--node-bg"];
+    first.style.borderColor = theme.colors["--node-border"];
+    first.style.left = "12px";
+    first.style.top = "12px";
+    const second = document.createElement("div");
+    second.className = "preview-node";
+    second.style.background = theme.colors["--node-bg"];
+    second.style.borderColor = theme.colors["--node-border"];
+    second.style.left = "104px";
+    second.style.top = "44px";
+    const edge = document.createElement("div");
+    edge.className = "preview-edge";
+    edge.style.background = theme.colors["--edge"];
+    edge.style.left = "60px";
+    edge.style.top = "34px";
+    edge.style.width = "48px";
+    edge.style.transform = "rotate(31deg)";
+    const code = document.createElement("div");
+    code.className = "preview-code";
+    code.style.background = theme.colors["--code-bg"];
+    code.style.borderLeft = `4px solid ${theme.colors["--code-highlight"]}`;
+    preview.append(first, second, edge, code);
+
+    const meta = document.createElement("div");
+    meta.className = "theme-meta";
+    const name = document.createElement("span");
+    name.className = "theme-name";
+    name.textContent = theme.name;
+    const tags = document.createElement("span");
+    tags.className = "theme-tags";
+    tags.textContent = `${theme.category} · ${theme.tags.join(" / ")}`;
+    const actions = document.createElement("div");
+    actions.className = "theme-actions";
+
+    const apply = document.createElement("button");
+    apply.textContent = "应用";
+    apply.disabled = !getSetting("security.allowThemeChange");
+    apply.addEventListener("click", () => {
+      if (!getSetting("security.allowThemeChange")) {
+        showError("当前设置禁止更改主题。");
+        return;
+      }
+      setSetting("appearance.theme", theme.id);
+      applyTheme(theme.id, true);
+      renderThemeMarket();
+    });
+
+    const favorite = document.createElement("button");
+    const isFavorite = themeFavoriteIds.has(theme.id);
+    favorite.textContent = isFavorite ? "★" : "☆";
+    if (isFavorite) favorite.classList.add("favorite");
+    favorite.addEventListener("click", () => {
+      if (themeFavoriteIds.has(theme.id)) themeFavoriteIds.delete(theme.id);
+      else themeFavoriteIds.add(theme.id);
+      saveThemeFavorites();
+      renderThemeMarket();
+    });
+
+    actions.append(apply, favorite);
+    meta.append(name, tags, actions);
+    card.append(preview, meta);
+    themeGrid.appendChild(card);
+  }
+}
+
+function openSettings(tab = "config") {
+  settingsPanel.hidden = false;
+  switchSettingsTab(tab);
+  renderSettings();
+  renderThemeMarket();
+}
+
+function closeSettings() {
+  settingsPanel.hidden = true;
+}
+
+function switchSettingsTab(tab) {
+  settingsTabConfig.classList.toggle("active", tab === "config");
+  settingsTabThemes.classList.toggle("active", tab === "themes");
+  settingsConfigView.hidden = tab !== "config";
+  themeMarketView.hidden = tab !== "themes";
+}
+
+function exportSettingsJson() {
+  exportTextFile(
+    JSON.stringify({ version: SETTINGS_VERSION, values: settingsValues }, null, 2),
+    { extension: "json", filterName: "CSGL 设置" },
+  );
+}
+
+function importSettingsJson() {
+  importTextFile(["json"], (text) => {
+    try {
+      const data = JSON.parse(text);
+      const values = data && data.values ? data.values : data;
+      if (!values || typeof values !== "object") {
+        throw new Error("设置 JSON 不合法");
+      }
+      for (const definition of SETTINGS_SCHEMA) {
+        if (definition.key in values) {
+          settingsValues[definition.key] = values[definition.key];
+        }
+      }
+      saveSettings();
+      applyAllSettings();
+      initTheme();
+      renderSettings();
+      renderThemeMarket();
+    } catch (error) {
+      showError(`设置导入失败：${error.message}`);
+    }
+  });
+}
+
+function exportCurrentTheme() {
+  const theme = getTheme(document.documentElement.dataset.theme || "candy");
+  exportTextFile(JSON.stringify(theme, null, 2), {
+    extension: "json",
+    filterName: "CSGL 主题",
+  });
+}
+
+function importThemeJson() {
+  importTextFile(["json"], (text) => {
+    try {
+      const data = JSON.parse(text);
+      if (!data || !data.id || !data.name || !data.colors) {
+        throw new Error("主题 JSON 缺少 id/name/colors");
+      }
+      const theme = {
+        id: String(data.id),
+        name: String(data.name),
+        author: String(data.author || "自定义"),
+        description: String(data.description || ""),
+        category: String(data.category || "自定义"),
+        tags: Array.isArray(data.tags) ? data.tags.map(String) : [],
+        colors: { ...BASE_THEME_COLORS, ...data.colors },
+      };
+      customThemes = customThemes.filter((item) => item.id !== theme.id);
+      customThemes.push(theme);
+      saveCustomThemes();
+      renderThemeSelect();
+      renderThemeMarket();
+      console.info("[CSGL] 已导入主题", theme.name);
+    } catch (error) {
+      showError(`主题导入失败：${error.message}`);
+    }
+  });
+}
 
 const FUNCTION_NODE_TYPES = new Set(["func_def", "return", "call_func"]);
 const EXPERIMENTAL_NODE_TYPES = new Set([
@@ -185,6 +1131,31 @@ const debugStopButton = document.getElementById("debug-stop");
 const debugStatus = document.getElementById("debug-status");
 const debugNode = document.getElementById("debug-node");
 const debugVars = document.getElementById("debug-vars");
+const themeSelect = document.getElementById("theme-select");
+const statusZoom = document.getElementById("status-zoom");
+const statusSelection = document.getElementById("status-selection");
+const statusMode = document.getElementById("status-mode");
+const statusDebug = document.getElementById("status-debug");
+const appElement = document.getElementById("app");
+const settingsPanel = document.getElementById("settings-panel");
+const settingsButton = document.getElementById("settings-button");
+const settingsClose = document.getElementById("settings-close");
+const settingsTabConfig = document.getElementById("settings-tab-config");
+const settingsTabThemes = document.getElementById("settings-tab-themes");
+const settingsConfigView = document.getElementById("settings-config-view");
+const themeMarketView = document.getElementById("theme-market-view");
+const settingsSearch = document.getElementById("settings-search");
+const settingsLevel = document.getElementById("settings-level");
+const settingsGroups = document.getElementById("settings-groups");
+const settingsList = document.getElementById("settings-list");
+const settingsReset = document.getElementById("settings-reset");
+const settingsExport = document.getElementById("settings-export");
+const settingsImport = document.getElementById("settings-import");
+const themeSearch = document.getElementById("theme-search");
+const themeCategory = document.getElementById("theme-category");
+const themeGrid = document.getElementById("theme-grid");
+const themeImport = document.getElementById("theme-import");
+const themeExport = document.getElementById("theme-export");
 
 function svgEl(tag, attributes = {}) {
   const element = document.createElementNS(SVG_NS, tag);
@@ -219,9 +1190,11 @@ function applyView() {
     "transform",
     `translate(${view.x}, ${view.y}) scale(${view.scale})`,
   );
-  canvasWrap.style.backgroundSize = `${GRID_SIZE * view.scale}px ${GRID_SIZE * view.scale}px`;
+  const gridSize = Number(getSetting("canvas.gridSize")) || GRID_SIZE;
+  canvasWrap.style.backgroundSize = `${gridSize * view.scale}px ${gridSize * view.scale}px`;
   canvasWrap.style.backgroundPosition = `${view.x}px ${view.y}px`;
   if (zoomLabel) zoomLabel.textContent = `${Math.round(view.scale * 100)}%`;
+  updateStatusBar();
 }
 
 function cancelInertia() {
@@ -842,7 +1815,8 @@ function findSnap(point, excludeId) {
     for (const side of SIDES) {
       const anchor = borderAnchor(node, side);
       const distance = Math.hypot(anchor.x - point.x, anchor.y - point.y);
-      if (distance <= SNAP_DISTANCE && (!best || distance < best.distance)) {
+      const snapDistance = Number(getSetting("canvas.snapDistance")) || SNAP_DISTANCE;
+      if (distance <= snapDistance && (!best || distance < best.distance)) {
         best = { nodeId: node.id, side, point: anchor, distance };
       }
     }
@@ -1030,14 +2004,22 @@ function placeAt(point) {
   if (!placementType) return;
   const type = placementType;
   const size = nodeSize({ type });
+  const continuous = Boolean(getSetting("canvas.continuousPlacement"));
   cancelPlacement();
   insertNode(type, point.x - size.w / 2, point.y - size.h / 2);
+  if (continuous) startPlacement(type);
 }
 
 /** 删除指定节点及与其相连的所有边。 */
 function deleteNode(nodeId) {
   const index = state.nodes.findIndex((node) => node.id === nodeId);
   if (index < 0) return;
+  if (
+    getSetting("general.confirmDelete") &&
+    !window.confirm(`确定删除节点 ${nodeId}？`)
+  ) {
+    return;
+  }
   pushHistory();
   state.nodes.splice(index, 1);
   state.edges = state.edges.filter(
@@ -1053,6 +2035,12 @@ function deleteNode(nodeId) {
 /** 删除指定下标的连接线。 */
 function deleteEdge(index) {
   if (!Number.isInteger(index) || index < 0 || index >= state.edges.length) {
+    return;
+  }
+  if (
+    getSetting("general.confirmDelete") &&
+    !window.confirm("确定删除这条连接线？")
+  ) {
     return;
   }
   pushHistory();
@@ -1168,9 +2156,14 @@ function drawEdge(edge, index) {
 function drawNode(node) {
   const size = nodeSize(node);
   const classes = ["node"];
-  if (node.id === selectedId) classes.push("selected");
+  if (node.id === selectedId && !debugTrace.length) classes.push("selected");
   if (node.id === errorNodeId) classes.push("error");
-  if (node.id === debugNodeId) classes.push("debug-current");
+  if (
+    node.id === debugNodeId &&
+    getSetting("runtime.highlightTrace") !== false
+  ) {
+    classes.push("debug-current");
+  }
   if (EXPERIMENTAL_NODE_TYPES.has(node.type)) classes.push("experimental");
   if (FUNCTION_NODE_TYPES.has(node.type)) classes.push("function-node");
 
@@ -1208,7 +2201,7 @@ function drawNode(node) {
     "text-anchor": "middle",
   });
   idText.textContent = node.id;
-  group.appendChild(idText);
+  if (getSetting("canvas.showNodeId") !== false) group.appendChild(idText);
 
   const typeText = svgEl("text", {
     class: "node-type",
@@ -1223,7 +2216,7 @@ function drawNode(node) {
   group.appendChild(typeText);
 
   const summary = nodeSummary(node);
-  if (summary) {
+  if (summary && getSetting("canvas.showSummary") !== false) {
     const summaryText = svgEl("text", {
       class: "node-summary",
       x: size.w / 2,
@@ -1250,6 +2243,7 @@ function render() {
   renderCanvas();
   updateInspector();
   updateCodeHighlight();
+  updateStatusBar();
 }
 
 /** 深拷贝当前流程文档，供撤销/重做使用。 */
@@ -1273,10 +2267,19 @@ function updateHistoryButtons() {
 
 function recordSnapshot(snapshot) {
   if (!snapshot) return;
+  if (debugTrace.length) invalidateDebug();
   undoStack.push(snapshot);
   if (undoStack.length > HISTORY_LIMIT) undoStack.shift();
   redoStack = [];
   updateHistoryButtons();
+}
+
+function invalidateDebug() {
+  clearDebugPlay();
+  debugTrace = [];
+  debugIndex = -1;
+  debugNodeId = null;
+  updateDebugPanel();
 }
 
 function pushHistory() {
@@ -1284,6 +2287,7 @@ function pushHistory() {
 }
 
 function restoreSnapshot(snapshot) {
+  if (debugTrace.length) invalidateDebug();
   state.nodes = snapshot.nodes;
   state.edges = snapshot.edges;
   selectedId =
@@ -1656,6 +2660,12 @@ function renderCodeLines(code) {
 /** 根据当前选中节点高亮对应代码行。 */
 function updateCodeHighlight() {
   if (!codeModalOpen) return;
+  if (!debugTrace.length && getSetting("code.clickHighlight") === false) {
+    for (const element of codeLineElements) {
+      element.classList.remove("highlight-line");
+    }
+    return;
+  }
   let lines = null;
   if (debugTrace.length && debugIndex >= 0) {
     lines = new Set([debugTrace[debugIndex].python_line]);
@@ -1777,6 +2787,7 @@ function applyMode() {
             : true;
     button.hidden = !allowed;
   }
+  updateStatusBar();
 }
 
 /** 从 Tauri 读取发行模式；失败时回退标准版。 */
@@ -1981,6 +2992,7 @@ function updateDebugPanel() {
     debugStatus.textContent = "未开始调试";
     debugNode.textContent = "";
     debugVars.replaceChildren();
+    updateStatusBar();
     return;
   }
   const step = debugTrace[debugIndex];
@@ -2002,6 +3014,7 @@ function updateDebugPanel() {
     row.append(key, current);
     debugVars.appendChild(row);
   }
+  updateStatusBar();
 }
 
 function showDebugStep(index) {
@@ -2036,7 +3049,7 @@ function toggleDebugPlay() {
       return;
     }
     showDebugStep(debugIndex + 1);
-  }, 500);
+  }, Number(getSetting("runtime.debugSpeed")) || 500);
 }
 
 async function debugRun() {
@@ -2055,6 +3068,7 @@ async function debugRun() {
         ...serializeFlow(),
         input_values: inputValues,
         debug: true,
+        max_steps: Number(getSetting("runtime.maxTraceSteps")) || undefined,
       };
       const response = await apiFetch(endpoint, {
         method: "POST",
@@ -2210,9 +3224,10 @@ function importTextFile(extensions, callback) {
 }
 
 async function exportSnack() {
+  const extension = getSetting("files.defaultExtension") || "snack";
   await exportTextFile(JSON.stringify(serializeFlow(), null, 2), {
-    extension: "snack",
-    filterName: "CSGL 流程",
+    extension,
+    filterName: extension === "txt" ? "CSGL 文本文件" : "CSGL 流程",
   });
 }
 
@@ -2456,7 +3471,9 @@ svg.addEventListener(
     event.preventDefault();
     const delta = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
     // 触控板捏合在浏览器中通常表现为 ctrlKey=true 的 wheel 事件。
-    const sensitivity = event.ctrlKey ? 0.01 : 0.0015;
+    const base = event.ctrlKey ? 0.01 : 0.0015;
+    const sensitivity =
+      base * (Number(getSetting("canvas.zoomSensitivity")) || 1);
     zoomAt(Math.exp(-delta * sensitivity), event.clientX, event.clientY);
   },
   { passive: false },
@@ -2553,6 +3570,70 @@ document.getElementById("import-label").addEventListener("click", (event) => {
 document.getElementById("delete-node-button").addEventListener("click", () => {
   if (selectedId) deleteNode(selectedId);
 });
+
+themeSelect.addEventListener("change", () => {
+  setSetting("appearance.theme", themeSelect.value);
+});
+
+document.getElementById("snapToggle").addEventListener("change", (event) => {
+  setSetting("canvas.snapEnabled", event.target.checked);
+});
+
+settingsButton.addEventListener("click", () => {
+  if (settingsPanel.hidden) openSettings();
+  else closeSettings();
+});
+settingsClose.addEventListener("click", closeSettings);
+settingsTabConfig.addEventListener("click", () => switchSettingsTab("config"));
+settingsTabThemes.addEventListener("click", () => switchSettingsTab("themes"));
+settingsSearch.addEventListener("input", renderSettings);
+settingsLevel.addEventListener("change", renderSettings);
+settingsReset.addEventListener("click", () => {
+  settingsValues = settingsDefaults();
+  saveSettings();
+  applyAllSettings();
+  initTheme();
+  renderSettings();
+  renderThemeMarket();
+});
+settingsExport.addEventListener("click", exportSettingsJson);
+settingsImport.addEventListener("click", importSettingsJson);
+themeSearch.addEventListener("input", renderThemeMarket);
+themeCategory.addEventListener("change", renderThemeMarket);
+themeImport.addEventListener("click", importThemeJson);
+themeExport.addEventListener("click", exportCurrentTheme);
+
+document.getElementById("toggle-palette").addEventListener("click", () => {
+  appElement.classList.toggle("palette-open");
+});
+document.getElementById("toggle-inspector").addEventListener("click", () => {
+  appElement.classList.toggle("inspector-open");
+});
+
+for (const tab of document.querySelectorAll(".inspector-tab")) {
+  tab.addEventListener("click", () => {
+    for (const item of document.querySelectorAll(".inspector-tab")) {
+      item.classList.toggle("active", item === tab);
+    }
+    for (const panel of document.querySelectorAll(".inspector-panel")) {
+      panel.hidden = panel.id !== tab.dataset.panel;
+    }
+  });
+}
+
+function newCanvas() {
+  clearCanvas();
+  undoStack = [];
+  redoStack = [];
+  updateHistoryButtons();
+  stopDebug();
+  view.x = 0;
+  view.y = 0;
+  view.scale = 1;
+  applyView();
+}
+
+document.getElementById("new-button").addEventListener("click", newCanvas);
 
 document.getElementById("zoom-in").addEventListener("click", () => zoomBy(1.2));
 document.getElementById("zoom-out").addEventListener("click", () => zoomBy(1 / 1.2));
@@ -2666,8 +3747,16 @@ window.addEventListener("keydown", (event) => {
   if (codeModalOpen) closeCodeModal();
 });
 
+registerCoreSettings();
+settingsValues = loadSettings();
+loadThemeFavorites();
+loadCustomThemes();
+renderThemeSelect();
+applyAllSettings();
+
 updateHistoryButtons();
 updateDebugPanel();
+restoreDraftIfNeeded();
 appendArrowMarker();
 svg.appendChild(viewport);
 applyView();
@@ -2677,9 +3766,11 @@ console.info("[CSGL] app.js 已加载", {
   tauri: isTauriRuntime(),
   build: "2026-12-13-sidecar",
 });
-initMode().catch((error) => {
-  console.error("[CSGL] 发行模式初始化失败", error);
-});
+initMode()
+  .then(initTheme)
+  .catch((error) => {
+    console.error("[CSGL] 发行模式初始化失败", error);
+  });
 initSidecar().catch((error) => {
   console.error("[CSGL] Sidecar 初始化失败", error);
   showError(`后台服务启动失败：${error.message || error}`);

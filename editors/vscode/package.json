@@ -2,7 +2,7 @@
   "name": "csgl-snack",
   "displayName": "CSGL Snack",
   "description": ".snack 流程文件的语法高亮（CSGL / 休闲小零食通用语言）",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "csgl",
   "engines": {
     "vscode": "^1.80.0"

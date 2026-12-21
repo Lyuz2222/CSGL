@@ -8,12 +8,40 @@
 </head>
 <body>
   <div id="app">
+    <header id="toolbar">
+      <div class="toolbar-group">
+        <button id="new-button">新建</button>
+        <button id="undo-button" title="撤销 (Ctrl+Z)">↶</button>
+        <button id="redo-button" title="重做 (Ctrl+Y)">↷</button>
+        <button id="export-button">导出 .snack</button>
+        <label id="import-label" class="file-label" for="import-input">导入 .snack</label>
+        <input id="import-input" type="file" accept=".snack,.json,application/json" hidden>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="run-button" class="primary">运行</button>
+        <button id="debug-run">调试运行</button>
+        <button id="debug-stop" class="danger">停止</button>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="code-button">查看生成代码</button>
+        <select id="theme-select" title="美术风格"></select>
+        <button id="settings-button" title="设置与外观市场">⚙ 设置</button>
+      </div>
+
+      <div class="toolbar-spacer"></div>
+      <div id="mode-badge" class="mode-badge" hidden></div>
+      <button id="toggle-palette" class="icon-button" title="节点库">☰</button>
+      <button id="toggle-inspector" class="icon-button" title="属性面板">⚙</button>
+    </header>
+
     <aside id="palette">
       <h1>CSGL</h1>
       <p class="hint">点击节点类型，再点击画布放置</p>
 
-      <section class="palette-section">
-        <h2>基础</h2>
+      <details class="palette-section" open>
+        <summary>基础</summary>
         <div class="palette-group">
           <button class="palette-item" data-type="start">开始</button>
           <button class="palette-item" data-type="end">结束</button>
@@ -21,26 +49,32 @@
           <button class="palette-item" data-type="print">打印</button>
           <button class="palette-item" data-type="if">如果</button>
           <button class="palette-item" data-type="loop">循环</button>
-          <button class="palette-item" data-type="call">调用</button>
           <button class="palette-item" data-type="comment">注释</button>
+        </div>
+      </details>
+
+      <details class="palette-section" open>
+        <summary>输入输出与数据</summary>
+        <div class="palette-group">
           <button class="palette-item" data-type="input">输入</button>
+          <button class="palette-item" data-type="call">调用</button>
           <button class="palette-item" data-type="math">运算</button>
           <button class="palette-item" data-type="list_append">列表追加</button>
           <button class="palette-item" data-type="list_get">列表取值</button>
         </div>
-      </section>
+      </details>
 
-      <section class="palette-section">
-        <h2>自定义函数</h2>
+      <details class="palette-section">
+        <summary>自定义函数</summary>
         <div class="palette-group">
           <button class="palette-item" data-type="func_def" data-requires="function">函数定义</button>
           <button class="palette-item" data-type="return" data-requires="function">返回</button>
           <button class="palette-item" data-type="call_func" data-requires="function">函数调用</button>
         </div>
-      </section>
+      </details>
 
-      <section class="palette-section">
-        <h2>实验节点</h2>
+      <details class="palette-section">
+        <summary>实验节点</summary>
         <div class="palette-group">
           <button class="palette-item experimental" data-type="for_range" data-requires="experimental">计数循环</button>
           <button class="palette-item experimental" data-type="break_node" data-requires="experimental">跳出循环</button>
@@ -60,11 +94,10 @@
           <button class="palette-item experimental" data-type="type_convert" data-requires="experimental">类型转换</button>
           <button class="palette-item experimental" data-type="assert_node" data-requires="experimental">断言</button>
         </div>
-      </section>
+      </details>
     </aside>
 
     <main id="canvas-wrap">
-      <div id="mode-badge" class="mode-badge" hidden></div>
       <div id="placement-hint" class="placement-hint" hidden></div>
       <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
       <div id="canvas-hint">点击节点选中 · 空白处拖动平移 · 滚轮缩放 · 从节点边框拖出连线 · 双击节点编辑</div>
@@ -77,56 +110,66 @@
     </main>
 
     <aside id="inspector">
-      <section>
-        <h2>属性</h2>
-        <div id="node-inspector" class="muted">未选中节点</div>
-        <button id="delete-node-button" class="danger">删除选中节点</button>
-      </section>
+      <nav class="inspector-tabs">
+        <button class="inspector-tab active" data-panel="panel-props">属性</button>
+        <button class="inspector-tab" data-panel="panel-debug">调试</button>
+        <button class="inspector-tab" data-panel="panel-files">文件</button>
+      </nav>
 
-      <section>
-        <label class="snap-toggle">
-          <input id="snapToggle" type="checkbox" checked>
-          启用磁吸吸附
-        </label>
-        <button id="run-button" class="primary">运行</button>
-        <div id="error-box" class="error" hidden></div>
-        <pre id="output-box" class="output"></pre>
-      </section>
+      <div id="panel-props" class="inspector-panel">
+        <section>
+          <h2>属性</h2>
+          <div id="node-inspector" class="muted">未选中节点</div>
+          <button id="delete-node-button" class="danger">删除选中节点</button>
+        </section>
+        <section>
+          <label class="snap-toggle">
+            <input id="snapToggle" type="checkbox" checked>
+            启用磁吸吸附
+          </label>
+        </section>
+      </div>
 
-      <section class="debug-panel">
-        <h2>调试</h2>
-        <div class="debug-controls">
-          <button id="debug-run" class="primary">调试运行</button>
-          <button id="debug-prev">上一步</button>
-          <button id="debug-next">下一步</button>
-          <button id="debug-play">播放</button>
-          <button id="debug-stop" class="danger">停止</button>
-        </div>
-        <div id="debug-status" class="hint">未开始调试</div>
-        <div id="debug-node" class="hint"></div>
-        <div class="debug-vars-wrap">
-          <table id="debug-vars" class="debug-vars"></table>
-        </div>
-      </section>
+      <div id="panel-debug" class="inspector-panel" hidden>
+        <section class="debug-panel">
+          <h2>调试</h2>
+          <div class="debug-controls">
+            <button id="debug-prev">上一步</button>
+            <button id="debug-next">下一步</button>
+            <button id="debug-play">播放</button>
+          </div>
+          <div id="debug-status" class="hint">未开始调试</div>
+          <div id="debug-node" class="hint"></div>
+          <div class="debug-vars-wrap">
+            <table id="debug-vars" class="debug-vars"></table>
+          </div>
+        </section>
+        <section>
+          <h2>运行输出</h2>
+          <div id="error-box" class="error" hidden></div>
+          <pre id="output-box" class="output"></pre>
+        </section>
+      </div>
 
-      <section class="io">
-        <h2>文件</h2>
-        <div class="history-buttons">
-          <button id="undo-button" title="撤销 (Ctrl+Z)">↶ 撤销</button>
-          <button id="redo-button" title="重做 (Ctrl+Y)">↷ 重做</button>
-        </div>
-        <button id="code-button">查看生成代码</button>
-        <button id="export-button">导出 .snack</button>
-        <label id="import-label" class="file-label" for="import-input">导入 .snack</label>
-        <input id="import-input" type="file" accept=".snack,.json,application/json" hidden>
-        <button id="export-txt-button">导出 .txt</button>
-        <button id="import-txt-button">导入 .txt</button>
-        <button id="export-gral-button" data-requires="gral">导出 .gral</button>
-        <button id="import-gral-button" data-requires="gral">导入 .gral</button>
-        <button id="sample-button">载入成绩示例</button>
-        <button id="clear-button" class="danger">清空画布</button>
-      </section>
+      <div id="panel-files" class="inspector-panel" hidden>
+        <section class="io">
+          <h2>文件</h2>
+          <button id="export-txt-button">导出 .txt</button>
+          <button id="import-txt-button">导入 .txt</button>
+          <button id="export-gral-button" data-requires="gral">导出 .gral</button>
+          <button id="import-gral-button" data-requires="gral">导入 .gral</button>
+          <button id="sample-button">载入成绩示例</button>
+          <button id="clear-button" class="danger">清空画布</button>
+        </section>
+      </div>
     </aside>
+
+    <footer id="status-bar">
+      <span id="status-zoom">100%</span>
+      <span id="status-selection">未选中</span>
+      <span id="status-mode">标准版</span>
+      <span id="status-debug">调试：未开始</span>
+    </footer>
   </div>
 
   <div id="choice-modal" class="input-modal" hidden>
@@ -148,6 +191,53 @@
       </div>
     </div>
   </div>
+
+  <aside id="settings-panel" class="settings-panel" hidden aria-labelledby="settings-title">
+    <div class="drawer-header">
+      <h2 id="settings-title">设置与外观市场</h2>
+      <button id="settings-close" class="modal-close" type="button" title="关闭">×</button>
+    </div>
+
+    <div class="settings-tabs">
+      <button id="settings-tab-config" class="active">设置</button>
+      <button id="settings-tab-themes">外观市场</button>
+    </div>
+
+    <div id="settings-config-view" class="settings-view">
+      <div class="settings-toolbar">
+        <input id="settings-search" placeholder="搜索设置…">
+        <select id="settings-level">
+          <option value="all">全部级别</option>
+          <option value="basic">基础</option>
+          <option value="advanced">高级</option>
+          <option value="experimental">实验</option>
+        </select>
+      </div>
+      <div class="settings-body">
+        <nav id="settings-groups" class="settings-groups"></nav>
+        <div id="settings-list" class="settings-list"></div>
+      </div>
+      <div class="settings-footer">
+        <button id="settings-reset">恢复默认</button>
+        <button id="settings-export">导出设置</button>
+        <button id="settings-import">导入设置</button>
+      </div>
+    </div>
+
+    <div id="theme-market-view" class="settings-view" hidden>
+      <div class="settings-toolbar">
+        <input id="theme-search" placeholder="搜索主题…">
+        <select id="theme-category">
+          <option value="all">全部分类</option>
+        </select>
+      </div>
+      <div id="theme-grid" class="theme-grid"></div>
+      <div class="settings-footer">
+        <button id="theme-import">导入主题 JSON</button>
+        <button id="theme-export">导出当前主题</button>
+      </div>
+    </div>
+  </aside>
 
   <aside id="code-modal" class="code-drawer" hidden aria-labelledby="code-modal-title">
     <div class="drawer-header">

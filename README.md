@@ -15,6 +15,7 @@ CSGL（Casual Snack General-purpose Language）是一套面向中小学计算思
 - **撤销 / 重做**：支持 `Ctrl+Z`、`Ctrl+Y` / `Ctrl+Shift+Z` 与界面按钮。
 - **调试运行**：单步执行、播放/暂停、执行轨迹与变量监视，并与代码预览行高亮联动。
 - **多版本发行**：同一套代码产出 Standard、Education、Experimental 三个版本。
+- **可切换美术风格**：classroom / candy / dark / high-contrast，按版本给默认主题。
 - **极简依赖**：Python 3.10+，仅标准库 + [Lark](https://github.com/lark-parser/lark)；前端为原生 HTML/CSS/JS。
 
 ## 架构
@@ -44,6 +45,13 @@ flowchart LR
 | Experimental | `experimental` | 尝鲜/验证 | 10 秒超时、额外内建函数、自定义函数与全部实验节点、红色警告徽章 |
 
 模式通过构建期 `CSGL_MODE` 注入 Rust，再由 Rust 传给 Sidecar 和前端。
+
+## 界面与主题
+
+- IDE 式布局：顶部工具栏、左侧可折叠节点库、中间画布、右侧“属性 / 调试 / 文件”标签页、底部状态栏。
+- 内置 15 套主题（Candy、Classroom、Dark Geek、High Contrast、Solarized、Nord、Dracula、Catppuccin、Tokyo Night、Monokai、Paper、Neon、Sakura、Ocean、Matrix 等），并带本地“外观市场”卡片预览、搜索、分类与收藏。
+- 主题由 `<html data-theme="...">` 与 CSS 变量驱动；手动选择会写入 `localStorage`，下次启动优先使用用户选择。
+- 设置面板由声明式 Schema 自动渲染，支持搜索、级别筛选、恢复默认以及设置 JSON 导入/导出。
 
 ## 安装与运行
 
