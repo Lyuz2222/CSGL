@@ -4,6 +4,10 @@
 
 CSGL（Casual Snack General-purpose Language）是一套面向中小学计算思维培养的流程式可视化编程语言。它试图解决两个常见痛点：Scratch 偏“玩具化”、难以过渡到真实代码；而直接写 Python 又容易在语法错误中受挫。CSGL 用流程图作为唯一真相源，在节点里写表达式，由后端编译为 Python 并映射回具体节点。
 
+[架构说明](docs/ARCHITECTURE.md) · [报错契约](docs/ERROR_CONTRACT.md) · [安装包回归清单](docs/RELEASE_REGRESSION.md) · [贡献指南](CONTRIBUTING.md) · [变更日志](CHANGELOG.md)
+
+> 截图/GIF 占位：界面图片统一放到 `docs/images/`，请勿提交临时乱码文件名或未脱敏截图。
+
 ## 核心特性
 
 - **正交折线画布**：节点从上、下、左、右四边引出连线，自动生成水平/垂直折线。
@@ -219,9 +223,13 @@ src-tauri/       Tauri 桌面外壳
 tests/           验收与回归测试
 ```
 
+## English Summary
+
+CSGL (Casual Snack General-purpose Language) is a flowchart-first visual programming language for computational thinking education. The flowchart is the source of truth, expressions live inside nodes, and the backend validates the graph, builds an AST, generates deterministic Python with a source map, executes it in memory, and maps errors back to nodes. It ships as a native Tauri desktop app with a Python sidecar, in Standard, Education and Experimental editions.
+
 ## 贡献
 
-欢迎提交 Issue 与 Pull Request。请先运行全部测试，并保持：
+欢迎提交 Issue 与 Pull Request。详见 [CONTRIBUTING.md](CONTRIBUTING.md)。请先运行全部测试，并保持：
 
 - 流程图是唯一真相源；
 - 不引入前端重型框架；

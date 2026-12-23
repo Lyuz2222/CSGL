@@ -113,6 +113,8 @@ let settingsActiveGroup = "全部";
 let themeFavoriteIds = new Set();
 let customThemes = [];
 let autoSaveTimer = null;
+let recentDocuments = [];
+let errorEntries = [];
 let debugTrace = [];
 let debugIndex = -1;
 let debugNodeId = null;
@@ -155,6 +157,13 @@ const BASE_THEME_COLORS = {
   "--code-highlight": "rgba(255, 213, 79, 0.38)",
   "--accent": "#d81b60",
 };
+
+const REQUIRED_THEME_VARS = [
+  "--bg", "--panel-bg", "--text", "--muted", "--border", "--grid",
+  "--node-bg", "--node-text", "--node-border", "--node-selected",
+  "--edge", "--edge-selected", "--error", "--debug", "--success",
+  "--code-bg", "--code-text", "--code-highlight", "--accent",
+];
 
 const THEME_ALIASES = {
   "--bg": "--canvas",
@@ -428,6 +437,12 @@ function settingRequirementMet(definition) {
   return true;
 }
 
+const RECENT_STORAGE_KEY = "csgl-recent";
+
+function draftKey() {
+  return `csgl-draft-${appMode}`;
+}
+
 function setupAutoSave() {
   if (autoSaveTimer !== null) {
     window.clearInterval(autoSaveTimer);
@@ -439,22 +454,137 @@ function setupAutoSave() {
     Number(getSetting("general.autoSaveInterval")) || 30,
   );
   autoSaveTimer = window.setInterval(() => {
-    localStorage.setItem("csgl-draft", JSON.stringify(serializeFlow()));
+    localStorage.setItem(
+      draftKey(),
+      JSON.stringify({ savedAt: Date.now(), flow: serializeFlow() }),
+    );
   }, seconds * 1000);
 }
 
-function restoreDraftIfNeeded() {
+function clearDraft() {
+  localStorage.removeItem(draftKey());
+}
+
+function offerDraftRestore() {
   if (!getSetting("general.restoreDraft")) return;
   try {
-    const draft = JSON.parse(localStorage.getItem("csgl-draft") || "null");
-    if (!draft || !Array.isArray(draft.nodes) || !Array.isArray(draft.edges)) {
+    const raw = localStorage.getItem(draftKey());
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    const flow = draft.flow || draft;
+    if (!flow || !Array.isArray(flow.nodes) || !Array.isArray(flow.edges)) {
       return;
     }
-    state.version = draft.version || "0.1";
-    state.nodes = draft.nodes;
-    state.edges = draft.edges;
+    const when = draft.savedAt
+      ? new Date(draft.savedAt).toLocaleString()
+      : "上次";
+    if (
+      window.confirm(
+        `发现 ${when} 的未保存草稿，是否恢复？\n选择“取消”将丢弃该草稿。`,
+      )
+    ) {
+      applySnackData(flow);
+    } else {
+      clearDraft();
+    }
   } catch (error) {
     console.warn("[CSGL] 草稿恢复失败", error);
+  }
+}
+
+function loadRecentDocuments() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(RECENT_STORAGE_KEY) || "[]");
+    recentDocuments = Array.isArray(parsed) ? parsed : [];
+  } catch {
+    recentDocuments = [];
+  }
+}
+
+function saveRecentDocuments() {
+  localStorage.setItem(
+    RECENT_STORAGE_KEY,
+    JSON.stringify(recentDocuments),
+  );
+}
+
+function recordRecent(name) {
+  const entry = {
+    name: name || "未命名流程",
+    savedAt: Date.now(),
+    flow: serializeFlow(),
+  };
+  const limit = Math.max(0, Number(getSetting("general.recentFiles")) || 5);
+  recentDocuments = [
+    entry,
+    ...recentDocuments.filter((item) => item.name !== entry.name),
+  ].slice(0, limit);
+  saveRecentDocuments();
+  renderRecentFiles();
+}
+
+function addErrorEntry({
+  nodeId = "",
+  code = "ERROR",
+  message = "",
+  level = "L3",
+}) {
+  errorEntries.push({ nodeId, code, message, level });
+  renderErrorList();
+}
+
+function clearErrors() {
+  errorEntries = [];
+  renderErrorList();
+}
+
+function renderErrorList() {
+  const list = document.getElementById("error-list");
+  if (!list) return;
+  list.replaceChildren();
+  if (errorEntries.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "暂无错误";
+    list.appendChild(hint);
+    return;
+  }
+  for (const entry of errorEntries) {
+    const button = document.createElement("button");
+    button.className = "error-item";
+    button.textContent = `[${entry.level}] ${entry.nodeId || "-"} · ${
+      entry.code
+    } · ${entry.message}`;
+    button.addEventListener("click", () => {
+      selectedId = entry.nodeId || null;
+      selectedEdgeIndex = null;
+      errorNodeId = entry.nodeId || null;
+      render();
+    });
+    list.appendChild(button);
+  }
+}
+
+function renderRecentFiles() {
+  const container = document.getElementById("recent-files");
+  if (!container) return;
+  container.replaceChildren();
+  if (recentDocuments.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "hint";
+    hint.textContent = "暂无最近文件";
+    container.appendChild(hint);
+    return;
+  }
+  for (const entry of recentDocuments) {
+    const button = document.createElement("button");
+    button.textContent = `${entry.name} · ${new Date(
+      entry.savedAt,
+    ).toLocaleDateString()}`;
+    button.addEventListener("click", () => {
+      applySnackData(entry.flow);
+    });
+    container.appendChild(button);
   }
 }
 
@@ -622,6 +752,10 @@ function registerCoreSettings() {
     key: "runtime.showLocalVars", group: "运行与调试", level: "advanced",
     type: "boolean", label: "变量面板显示局部变量", defaultValue: true,
     description: "当前后端快照已合并局部变量，此项为后续细化预留。",
+  });
+  registerSetting({
+    key: "runtime.autoScrollDebug", group: "运行与调试", level: "basic",
+    type: "boolean", label: "自动滚动到当前节点", defaultValue: true,
   });
 
   registerSetting({
@@ -1053,6 +1187,12 @@ function importThemeJson() {
       const data = JSON.parse(text);
       if (!data || !data.id || !data.name || !data.colors) {
         throw new Error("主题 JSON 缺少 id/name/colors");
+      }
+      const missing = REQUIRED_THEME_VARS.filter(
+        (variable) => !(variable in data.colors),
+      );
+      if (missing.length) {
+        throw new Error(`主题缺少变量：${missing.join(", ")}`);
       }
       const theme = {
         id: String(data.id),
@@ -2913,6 +3053,7 @@ async function runFlow() {
   errorBox.textContent = "";
   outputBox.textContent = "运行中…";
   errorNodeId = null;
+  clearErrors();
   render();
   const previousOutput = outputBox.textContent;
   const inputValues = [];
@@ -2969,6 +3110,12 @@ async function runFlow() {
       outputBox.textContent = "";
       showError(data.error || "运行失败");
       errorNodeId = data.node_id || null;
+      addErrorEntry({
+        nodeId: data.node_id || "",
+        code: "RUN",
+        message: data.error || "运行失败",
+        level: "L1-L3",
+      });
       render();
       return;
     }
@@ -2976,6 +3123,11 @@ async function runFlow() {
     console.error(`[CSGL] 运行失败: ${error.message}`, error);
     outputBox.textContent = "";
     showError(`请求失败：${error.message}`);
+    addErrorEntry({
+      code: "NETWORK",
+      message: error.message,
+      level: "L4",
+    });
   }
 }
 
@@ -3000,7 +3152,7 @@ function updateDebugPanel() {
   debugStatus.textContent = `第 ${debugIndex + 1} / ${debugTrace.length} 步`;
   debugNode.textContent = `${step.node_id} · ${
     node && NODE_TYPES[node.type] ? NODE_TYPES[node.type].label : "未知节点"
-  } · Python 第 ${step.python_line} 行`;
+  } · 执行到 Python 第 ${step.python_line} 行前`;
 
   debugVars.replaceChildren();
   for (const [name, value] of Object.entries(step.vars || {}).sort(
@@ -3017,6 +3169,25 @@ function updateDebugPanel() {
   updateStatusBar();
 }
 
+function ensureNodeVisible(node) {
+  if (!node) return;
+  const rect = svg.getBoundingClientRect();
+  const center = nodeCenter(node);
+  const screenX = center.x * view.scale + view.x;
+  const screenY = center.y * view.scale + view.y;
+  const margin = 80;
+  if (
+    screenX < margin ||
+    screenX > rect.width - margin ||
+    screenY < margin ||
+    screenY > rect.height - margin
+  ) {
+    view.x = rect.width / 2 - center.x * view.scale;
+    view.y = rect.height / 2 - center.y * view.scale;
+    applyView();
+  }
+}
+
 function showDebugStep(index) {
   if (!debugTrace.length) return;
   debugIndex = Math.max(0, Math.min(index, debugTrace.length - 1));
@@ -3024,6 +3195,9 @@ function showDebugStep(index) {
   renderCanvas();
   updateDebugPanel();
   updateCodeHighlight();
+  if (getSetting("runtime.autoScrollDebug")) {
+    ensureNodeVisible(getNode(debugNodeId));
+  }
 }
 
 function stopDebug() {
@@ -3031,6 +3205,7 @@ function stopDebug() {
   debugTrace = [];
   debugIndex = -1;
   debugNodeId = null;
+  clearErrors();
   renderCanvas();
   updateDebugPanel();
   updateCodeHighlight();
@@ -3057,6 +3232,7 @@ async function debugRun() {
   errorBox.hidden = true;
   errorBox.textContent = "";
   errorNodeId = null;
+  clearErrors();
   outputBox.textContent = "调试运行中…";
   const inputValues = [];
 
@@ -3101,6 +3277,12 @@ async function debugRun() {
         outputBox.textContent = "";
         showError(data.error || "调试运行失败");
         errorNodeId = data.node_id || null;
+        addErrorEntry({
+          nodeId: data.node_id || "",
+          code: "DEBUG",
+          message: data.error || "调试运行失败",
+          level: "L1-L3",
+        });
         if (debugTrace.length) showDebugStep(debugTrace.length - 1);
         else renderCanvas();
       }
@@ -3110,6 +3292,7 @@ async function debugRun() {
     console.error("[CSGL] 调试运行失败", error);
     outputBox.textContent = "";
     showError(`调试失败：${error.message}`);
+    addErrorEntry({ code: "DEBUG-NETWORK", message: error.message, level: "L4" });
   }
 }
 
@@ -3169,20 +3352,25 @@ async function openTextFile({
 /** 导出文本：Tauri 用原生对话框，浏览器用 Blob 下载。 */
 async function exportTextFile(
   contents,
-  { extension = "txt", filterName = "CSGL 文本文件" } = {},
+  { extension = "txt", filterName = "CSGL 文本文件", recordFlow = false } = {},
 ) {
   if (isTauriRuntime()) {
     try {
-      await saveTextFile(contents, {
+      const saved = await saveTextFile(contents, {
         defaultName: `flow.${extension}`,
         extensions: [extension],
         filterName,
       });
+      if (saved) {
+        clearDraft();
+        if (recordFlow) recordRecent(`flow.${extension}`);
+      }
+      return saved;
     } catch (error) {
       console.error("[CSGL] 导出失败", error);
       showError(`导出失败：${error.message}`);
+      return false;
     }
-    return;
   }
 
   const blob = new Blob([contents], { type: "text/plain;charset=utf-8" });
@@ -3194,6 +3382,9 @@ async function exportTextFile(
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+  clearDraft();
+  if (recordFlow) recordRecent(`flow.${extension}`);
+  return true;
 }
 
 /** 导入文本：Tauri 用原生对话框，浏览器用临时 file input。 */
@@ -3228,6 +3419,7 @@ async function exportSnack() {
   await exportTextFile(JSON.stringify(serializeFlow(), null, 2), {
     extension,
     filterName: extension === "txt" ? "CSGL 文本文件" : "CSGL 流程",
+    recordFlow: true,
   });
 }
 
@@ -3252,6 +3444,7 @@ function importSnack(file) {
   reader.onload = () => {
     try {
       applySnackData(JSON.parse(String(reader.result)));
+      recordRecent(file.name || "导入流程");
     } catch (error) {
       showError(`导入失败：${error.message}`);
     }
@@ -3264,6 +3457,7 @@ async function importSnackFromTauri() {
     const contents = await openTextFile();
     if (contents === null || contents === undefined) return;
     applySnackData(JSON.parse(contents));
+    recordRecent("导入流程");
   } catch (error) {
     console.error("[CSGL] 导入失败", error);
     showError(`导入失败：${error.message}`);
@@ -3274,6 +3468,7 @@ async function exportTxt() {
   await exportTextFile(JSON.stringify(serializeFlow(), null, 2), {
     extension: "txt",
     filterName: "CSGL 文本文件",
+    recordFlow: true,
   });
 }
 
@@ -3281,6 +3476,7 @@ function importTxt() {
   importTextFile(["txt", "snack"], (text) => {
     try {
       applySnackData(JSON.parse(text));
+      recordRecent("导入文本流程");
     } catch (error) {
       console.error("[CSGL] 导入 .txt 失败", error);
       showError("文件内容不是合法的 CSGL 流程文本");
@@ -3305,6 +3501,7 @@ async function exportGral() {
     await exportTextFile(data.gral, {
       extension: "gral",
       filterName: "GRAL 文本",
+      recordFlow: true,
     });
   } catch (error) {
     console.error("[CSGL] 导出 .gral 失败", error);
@@ -3325,6 +3522,7 @@ function importGral() {
         throw new Error(data.error || "导入失败");
       }
       applySnackData(data.flow);
+      recordRecent("导入 Gral 流程");
     } catch (error) {
       console.error("[CSGL] 导入 .gral 失败", error);
       showError(`导入 .gral 失败：${error.message}`);
@@ -3360,6 +3558,7 @@ function loadSample() {
 
 function clearCanvas() {
   if (state.nodes.length > 0 || state.edges.length > 0) pushHistory();
+  clearDraft();
   state.nodes = [];
   state.edges = [];
   selectedId = null;
@@ -3623,6 +3822,7 @@ for (const tab of document.querySelectorAll(".inspector-tab")) {
 
 function newCanvas() {
   clearCanvas();
+  clearDraft();
   undoStack = [];
   redoStack = [];
   updateHistoryButtons();
@@ -3688,6 +3888,13 @@ if (isTauriRuntime()) {
     }
   });
 }
+
+document.getElementById("clear-recent-button").addEventListener("click", () => {
+  recentDocuments = [];
+  saveRecentDocuments();
+  renderRecentFiles();
+});
+document.getElementById("clear-errors-button").addEventListener("click", clearErrors);
 
 document.getElementById("undo-button").addEventListener("click", undo);
 document.getElementById("redo-button").addEventListener("click", redo);
@@ -3756,7 +3963,8 @@ applyAllSettings();
 
 updateHistoryButtons();
 updateDebugPanel();
-restoreDraftIfNeeded();
+loadRecentDocuments();
+renderRecentFiles();
 appendArrowMarker();
 svg.appendChild(viewport);
 applyView();
@@ -3767,7 +3975,10 @@ console.info("[CSGL] app.js 已加载", {
   build: "2026-12-13-sidecar",
 });
 initMode()
-  .then(initTheme)
+  .then(() => {
+    initTheme();
+    offerDraftRestore();
+  })
   .catch((error) => {
     console.error("[CSGL] 发行模式初始化失败", error);
   });

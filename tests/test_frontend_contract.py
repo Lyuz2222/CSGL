@@ -90,6 +90,16 @@ def test_settings_and_theme_market_hooks() -> None:
         assert f'id="{element_id}"' in _HTML
 
 
+def test_v05_engineering_hooks() -> None:
+    """草稿隔离、最近文件与错误列表钩子存在。"""
+    assert 'id="recent-files"' in _HTML
+    assert 'id="error-list"' in _HTML
+    assert 'id="settings-panel"' in _HTML
+    assert "csgl-draft-" in _APP
+    assert "recordRecent" in _APP
+    assert "addErrorEntry" in _APP
+
+
 def test_ide_layout_hooks() -> None:
     """顶部工具栏、状态栏、抽屉式代码预览与标签页都存在。"""
     for element_id in (
@@ -113,6 +123,7 @@ def main() -> int:
         test_no_native_prompt,
         test_theme_system,
         test_settings_and_theme_market_hooks,
+        test_v05_engineering_hooks,
         test_ide_layout_hooks,
     ]
     for test in tests:

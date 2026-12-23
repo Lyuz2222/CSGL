@@ -113,6 +113,7 @@
       <nav class="inspector-tabs">
         <button class="inspector-tab active" data-panel="panel-props">属性</button>
         <button class="inspector-tab" data-panel="panel-debug">调试</button>
+        <button class="inspector-tab" data-panel="panel-errors">错误</button>
         <button class="inspector-tab" data-panel="panel-files">文件</button>
       </nav>
 
@@ -151,7 +152,20 @@
         </section>
       </div>
 
+      <div id="panel-errors" class="inspector-panel" hidden>
+        <section>
+          <h2>错误列表</h2>
+          <button id="clear-errors-button">清空错误</button>
+          <div id="error-list" class="error-list"></div>
+        </section>
+      </div>
+
       <div id="panel-files" class="inspector-panel" hidden>
+        <section class="io">
+          <h2>最近文件</h2>
+          <div id="recent-files" class="recent-files"></div>
+          <button id="clear-recent-button">清空最近文件</button>
+        </section>
         <section class="io">
           <h2>文件</h2>
           <button id="export-txt-button">导出 .txt</button>

@@ -7,19 +7,19 @@ $releases = @(
         Mode = "standard"
         Config = "src-tauri/tauri.standard.conf.json"
         Out = "dist/standard"
-        Installer = "CSGL_0.4.0_x64-setup.exe"
+        Installer = "CSGL_0.5.0_x64-setup.exe"
     },
     @{
         Mode = "edu"
         Config = "src-tauri/tauri.edu.conf.json"
         Out = "dist/edu"
-        Installer = "CSGL Education_0.4.0_x64-setup.exe"
+        Installer = "CSGL Education_0.5.0_x64-setup.exe"
     },
     @{
         Mode = "experimental"
         Config = "src-tauri/tauri.experimental.conf.json"
         Out = "dist/experimental"
-        Installer = "CSGL Experimental_0.4.0_x64-setup.exe"
+        Installer = "CSGL Experimental_0.5.0_x64-setup.exe"
     }
 )
 
@@ -34,7 +34,7 @@ try {
         Write-Host "CSGL_MODE=$env:CSGL_MODE"
 
         # The sidecar reads the mode at runtime; rebuild it for each release.
-        pyinstaller --noconfirm --clean --onefile `
+        python -m PyInstaller --noconfirm --clean --onefile `
             --name csgl-server-x86_64-pc-windows-msvc `
             --paths . --collect-all lark `
             --add-data "backend/grammar.lark;backend" `
@@ -44,14 +44,26 @@ try {
         # of our crate whenever the mode changes.
         cargo clean -p csgl-desktop --manifest-path src-tauri/Cargo.toml
 
+        $nsisDir = "src-tauri/target/release/bundle/nsis"
+        if (Test-Path $nsisDir) {
+            Remove-Item -Recurse -Force $nsisDir
+        }
+
         # --config is merged into the base tauri.conf.json. Each release has a
         # distinct productName/identifier, so the installers can coexist.
         npx tauri build --config $release.Config --bundles nsis
 
+        $source = Join-Path $nsisDir $release.Installer
+        if (-not (Test-Path $source)) {
+            $actual = Get-ChildItem $nsisDir -File -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty Name
+            throw "Installer not found: $source. Actual files: $($actual -join ', ')"
+        }
+
         New-Item -ItemType Directory -Force $release.Out | Out-Null
-        Copy-Item `
-            "src-tauri/target/release/bundle/nsis/$($release.Installer)" `
-            $release.Out -Force
+        Get-ChildItem $release.Out -Filter *.exe -ErrorAction SilentlyContinue |
+            Remove-Item -Force
+        Copy-Item $source $release.Out -Force
     }
 } finally {
     if ($null -eq $previousMode) {

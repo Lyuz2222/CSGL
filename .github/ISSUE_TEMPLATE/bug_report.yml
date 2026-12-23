@@ -1,0 +1,71 @@
+name: Bug report
+description: 报告可复现的问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！请尽量提供可复现步骤。涉及不可信 `.snack` 时不要上传敏感内容。
+  - type: dropdown
+    id: edition
+    attributes:
+      label: 版本
+      options:
+        - Standard 标准版
+        - Education 教育版
+        - Experimental 实验版
+        - Web / snack serve
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      placeholder: "例如 0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 操作系统
+      placeholder: "Windows 11 23H2 / macOS / Linux"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 看到……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为与报错
+      description: 可粘贴 L1-L4 错误、Console 日志或截图文字。
+    validations:
+      required: true
+  - type: textarea
+    id: snack
+    attributes:
+      label: 最小 .snack 复现（可选）
+      render: json
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我已搜索现有 Issue
+          required: true
+        - label: 这不是不可信文件导致的安全问题
+          required: false

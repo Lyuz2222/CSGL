@@ -972,6 +972,38 @@ body.no-animations * {
   transition: none !important;
 }
 
+.error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.error-item {
+  background: var(--surface);
+  border: 1px solid var(--error);
+  color: var(--error);
+  font-size: 12px;
+  padding: 6px 8px;
+  text-align: left;
+  width: auto;
+}
+
+.recent-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.recent-files button {
+  font-size: 12px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
 .settings-panel {
   background: var(--surface);
   border: 1px solid var(--border);
