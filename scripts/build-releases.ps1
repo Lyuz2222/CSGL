@@ -7,19 +7,19 @@ $releases = @(
         Mode = "standard"
         Config = "src-tauri/tauri.standard.conf.json"
         Out = "dist/standard"
-        Installer = "CSGL_0.5.0_x64-setup.exe"
+        Installer = "CSGL_0.6.0_x64-setup.exe"
     },
     @{
         Mode = "edu"
         Config = "src-tauri/tauri.edu.conf.json"
         Out = "dist/edu"
-        Installer = "CSGL Education_0.5.0_x64-setup.exe"
+        Installer = "CSGL Education_0.6.0_x64-setup.exe"
     },
     @{
         Mode = "experimental"
         Config = "src-tauri/tauri.experimental.conf.json"
         Out = "dist/experimental"
-        Installer = "CSGL Experimental_0.5.0_x64-setup.exe"
+        Installer = "CSGL Experimental_0.6.0_x64-setup.exe"
     }
 )
 

@@ -107,6 +107,7 @@ let viewAnimation = null;
 let codegenResult = null;
 let codeLineElements = [];
 let codeModalOpen = false;
+let validationRequest = 0;
 let appMode = "standard";
 let settingsValues = {};
 let settingsActiveGroup = "全部";
@@ -188,7 +189,28 @@ function makeTheme(id, name, author, description, category, tags, overrides) {
 }
 
 const THEME_LIBRARY = [
-  makeTheme("candy", "Candy 糖果", "CSGL", "品牌糖果色，标准版默认。", "品牌", ["浅色", "糖果"], {}),
+  makeTheme("devcpp", "Dev-C++ 经典", "CSGL", "Windows 经典 IDE 灰、白底网格与藏蓝选中，标准/教育/实验版默认主题。", "经典", ["浅色", "IDE", "默认"], {
+    "--bg": "#ffffff",
+    "--panel-bg": "#f0f0f0",
+    "--text": "#000000",
+    "--muted": "#4d4d4d",
+    "--border": "#808080",
+    "--grid": "#dcdcdc",
+    "--node-bg": "#ffffff",
+    "--node-text": "#000000",
+    "--node-border": "#404040",
+    "--node-selected": "#0a246a",
+    "--edge": "#000080",
+    "--edge-selected": "#0a246a",
+    "--error": "#b00020",
+    "--debug": "#a05a00",
+    "--success": "#006400",
+    "--code-bg": "#ffffff",
+    "--code-text": "#000000",
+    "--code-highlight": "#cce4ff",
+    "--accent": "#0a246a",
+  }),
+  makeTheme("candy", "Candy 糖果", "CSGL", "品牌糖果色，温暖活泼。", "品牌", ["浅色", "糖果"], {}),
   makeTheme("classroom", "Classroom 经典教室", "CSGL", "浅色高对比，适合课堂投影。", "浅色", ["教育", "高对比"], {
     "--bg": "#ffffff", "--panel-bg": "#f1f3f4", "--text": "#1f2328",
     "--muted": "#5f6b7a", "--border": "#c7ccd4", "--grid": "#e8eaed",
@@ -293,9 +315,9 @@ const THEME_LIBRARY = [
 
 const THEMES = THEME_LIBRARY.map((theme) => theme.id);
 const DEFAULT_THEME = {
-  standard: "candy",
-  edu: "classroom",
-  experimental: "dark",
+  standard: "devcpp",
+  edu: "devcpp",
+  experimental: "devcpp",
 };
 
 function getTheme(themeId) {
@@ -334,7 +356,7 @@ function applyTheme(name, persist = false) {
 function initTheme() {
   const legacy = localStorage.getItem("csgl-theme");
   const explicit = legacy || settingsValues["appearance.theme"];
-  const theme = getTheme(explicit || DEFAULT_THEME[appMode] || "candy").id;
+  const theme = getTheme(explicit || DEFAULT_THEME[appMode] || "devcpp").id;
   settingsValues["appearance.theme"] = theme;
   applyTheme(theme);
   saveSettings();
@@ -540,6 +562,11 @@ function clearErrors() {
 
 function renderErrorList() {
   const list = document.getElementById("error-list");
+  const badge = document.getElementById("error-count");
+  if (badge) {
+    badge.textContent = String(errorEntries.length);
+    badge.hidden = errorEntries.length === 0;
+  }
   if (!list) return;
   list.replaceChildren();
   if (errorEntries.length === 0) {
@@ -658,8 +685,8 @@ function registerCoreSettings() {
     ],
     apply: (value) => {
       const families = {
-        system: '"Segoe UI", "Microsoft YaHei", system-ui, sans-serif',
-        mono: 'Consolas, "Courier New", monospace',
+        system: '"Microsoft YaHei", "SimSun", Tahoma, Arial, sans-serif',
+        mono: 'Consolas, "Courier New", "Microsoft YaHei", monospace',
         rounded: '"Comic Sans MS", "Microsoft YaHei", system-ui, sans-serif',
       };
       document.documentElement.style.setProperty(
@@ -2828,8 +2855,9 @@ function updateCodeHighlight() {
 
 /** 打开代码预览弹窗并从后端获取 code + source_map。 */
 async function openCodeModal() {
-  codeModal.hidden = false;
+  validationRequest += 1;
   codeModalOpen = true;
+  focusDockPanel("code-modal");
   codegenResult = null;
   codeLineElements = [];
   codeLines.textContent = "生成中…";
@@ -2869,12 +2897,14 @@ async function openCodeModal() {
 
 /** 关闭代码预览并清除高亮。 */
 function closeCodeModal() {
+  const wasOpen = codeModalOpen;
   codeModal.hidden = true;
   codeModalOpen = false;
   codegenResult = null;
   for (const element of codeLineElements) {
     element.classList.remove("highlight-line");
   }
+  if (wasOpen) focusDockPanel("panel-output");
 }
 
 function showError(message) {
@@ -3046,14 +3076,78 @@ function requestInput({ prompt, nodeId, inputCount }) {
   });
 }
 
+/** 只校验并生成代码，不执行用户流程。 */
+async function validateFlow() {
+  if (debugTrace.length) stopDebug();
+  const requestId = ++validationRequest;
+  errorBox.hidden = true;
+  errorBox.textContent = "";
+  errorNodeId = null;
+  clearErrors();
+  focusDockPanel("panel-output");
+  outputBox.textContent = "校验中…";
+  render();
+
+  let response;
+  let data;
+  try {
+    await ensureSidecar();
+    response = await apiFetch("/api/codegen", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(serializeFlow()),
+    });
+    const text = await response.text();
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      throw new Error(`响应不是合法 JSON（HTTP ${response.status}）`);
+    }
+  } catch (error) {
+    if (requestId !== validationRequest) return;
+    console.error("[CSGL] 校验请求失败", error);
+    outputBox.textContent = "";
+    showError(`校验失败：${error.message}`);
+    addErrorEntry({ code: "NETWORK", message: error.message, level: "L4" });
+    focusDockPanel("panel-errors");
+    return;
+  }
+  if (requestId !== validationRequest) return;
+
+  if (!response.ok || !data.success) {
+    const message = data.error || `校验失败（HTTP ${response.status}）`;
+    outputBox.textContent = "";
+    showError(message);
+    errorNodeId = data.node_id || null;
+    addErrorEntry({
+      nodeId: data.node_id || "",
+      code: response.ok ? "VALIDATE" : `HTTP-${response.status}`,
+      message,
+      level: data.node_id ? "L1-L2" : "L2",
+    });
+    render();
+    focusDockPanel("panel-errors");
+    return;
+  }
+
+  codegenResult = buildCodegenModel(data);
+  codeModalOpen = true;
+  renderCodeLines(codegenResult.code);
+  updateCodeHighlight();
+  focusDockPanel("code-modal");
+  outputBox.textContent = "校验通过：流程可以生成 Python 代码。";
+}
+
 async function runFlow() {
   if (debugTrace.length) stopDebug();
+  validationRequest += 1;
   console.log("[CSGL] runFlow 开始", { nodes: state.nodes.length });
   errorBox.hidden = true;
   errorBox.textContent = "";
   outputBox.textContent = "运行中…";
   errorNodeId = null;
   clearErrors();
+  focusDockPanel("panel-output");
   render();
   const previousOutput = outputBox.textContent;
   const inputValues = [];
@@ -3105,6 +3199,7 @@ async function runFlow() {
       }
       if (data.success) {
         outputBox.textContent = data.output || "（无输出）";
+        focusDockPanel("panel-output");
         return;
       }
       outputBox.textContent = "";
@@ -3117,6 +3212,7 @@ async function runFlow() {
         level: "L1-L3",
       });
       render();
+      focusDockPanel("panel-errors");
       return;
     }
   } catch (error) {
@@ -3128,6 +3224,7 @@ async function runFlow() {
       message: error.message,
       level: "L4",
     });
+    focusDockPanel("panel-errors");
   }
 }
 
@@ -3229,11 +3326,13 @@ function toggleDebugPlay() {
 
 async function debugRun() {
   stopDebug();
+  validationRequest += 1;
   errorBox.hidden = true;
   errorBox.textContent = "";
   errorNodeId = null;
   clearErrors();
   outputBox.textContent = "调试运行中…";
+  focusDockPanel("panel-debug");
   const inputValues = [];
 
   try {
@@ -3285,6 +3384,7 @@ async function debugRun() {
         });
         if (debugTrace.length) showDebugStep(debugTrace.length - 1);
         else renderCanvas();
+        focusDockPanel("panel-errors");
       }
       return;
     }
@@ -3293,6 +3393,7 @@ async function debugRun() {
     outputBox.textContent = "";
     showError(`调试失败：${error.message}`);
     addErrorEntry({ code: "DEBUG-NETWORK", message: error.message, level: "L4" });
+    focusDockPanel("panel-errors");
   }
 }
 
@@ -3730,6 +3831,10 @@ document.getElementById("palette").addEventListener("click", (event) => {
   const type = button.getAttribute("data-type");
   if (placementType === type) cancelPlacement();
   else startPlacement(type);
+  if (isCompactLayout()) {
+    appElement.classList.remove("palette-open");
+    syncPaneToggleState();
+  }
 });
 
 document.getElementById("run-button").addEventListener("click", () => {
@@ -3801,13 +3906,6 @@ themeSearch.addEventListener("input", renderThemeMarket);
 themeCategory.addEventListener("change", renderThemeMarket);
 themeImport.addEventListener("click", importThemeJson);
 themeExport.addEventListener("click", exportCurrentTheme);
-
-document.getElementById("toggle-palette").addEventListener("click", () => {
-  appElement.classList.toggle("palette-open");
-});
-document.getElementById("toggle-inspector").addEventListener("click", () => {
-  appElement.classList.toggle("inspector-open");
-});
 
 for (const tab of document.querySelectorAll(".inspector-tab")) {
   tab.addEventListener("click", () => {
@@ -3946,13 +4044,525 @@ codeClose.addEventListener("click", closeCodeModal);
 
 window.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (!aboutModal.hidden) {
+    event.preventDefault();
+    closeAboutDialog();
+    return;
+  }
+  if (getOpenMenu()) {
+    closeAllMenus({ restoreFocus: true });
+    return;
+  }
   if (placementType) cancelPlacement();
   if (connection) {
     cancelConnection();
     render();
   }
   if (codeModalOpen) closeCodeModal();
+  if (!settingsPanel.hidden) closeSettings();
 });
+
+/* ---------- v0.6.0 经典 IDE 壳层：菜单、折叠面板与底部停靠 ---------- */
+
+const LAYOUT_STORAGE_KEY = "csgl-layout";
+const DEFAULT_DOCK_HEIGHT = 200;
+const MIN_DOCK_HEIGHT = 96;
+const DOCK_PANEL_IDS = ["panel-output", "panel-errors", "panel-debug"];
+
+const menuBar = document.getElementById("menubar");
+const menuEntries = [...menuBar.querySelectorAll(".menu")];
+const dockElement = document.getElementById("bottom-dock");
+const dockTabs = [...document.querySelectorAll(".dock-tab")];
+const dockCollapseButton = document.getElementById("dock-collapse");
+const dockResizeHandle = document.getElementById("dock-resize-handle");
+const paletteToggleButton = document.getElementById("toggle-palette");
+const inspectorToggleButton = document.getElementById("toggle-inspector");
+const paletteCollapseButton = document.getElementById("palette-collapse");
+const inspectorCollapseButton = document.getElementById("inspector-collapse");
+const aboutModal = document.getElementById("about-modal");
+const aboutCloseButton = document.getElementById("about-close");
+const validateButton = document.getElementById("validate-button");
+let aboutReturnFocus = null;
+
+function loadLayoutPreferences() {
+  const defaults = {
+    dockHeight: DEFAULT_DOCK_HEIGHT,
+    dockCollapsed: false,
+    paletteCollapsed: false,
+    inspectorCollapsed: false,
+  };
+  try {
+    const raw = localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return defaults;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== "object") return defaults;
+    const dockHeight = Number(saved.dockHeight);
+    return {
+      dockHeight: Number.isFinite(dockHeight) ? dockHeight : DEFAULT_DOCK_HEIGHT,
+      dockCollapsed: saved.dockCollapsed === true,
+      paletteCollapsed: saved.paletteCollapsed === true,
+      inspectorCollapsed: saved.inspectorCollapsed === true,
+    };
+  } catch (error) {
+    console.warn("[CSGL] 布局偏好解析失败，使用默认布局", error);
+    return defaults;
+  }
+}
+
+const layoutPrefs = loadLayoutPreferences();
+
+function saveLayoutPreferences() {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutPrefs));
+  } catch (error) {
+    console.warn("[CSGL] 布局偏好保存失败", error);
+  }
+}
+
+function clampDockHeight(value) {
+  const numeric = Number(value);
+  const requested = Number.isFinite(numeric) ? numeric : DEFAULT_DOCK_HEIGHT;
+  const workspaceElement = document.getElementById("workspace");
+  const workspaceHeight = workspaceElement ? workspaceElement.clientHeight : 0;
+  const measuredHeight =
+    workspaceHeight > 0 ? workspaceHeight : (window.innerHeight || 768) - 95;
+  const maxHeight = Math.max(
+    MIN_DOCK_HEIGHT + 48,
+    measuredHeight - 27 - 25 - 5 - 140,
+  );
+  return Math.round(Math.min(Math.max(requested, MIN_DOCK_HEIGHT), maxHeight));
+}
+
+function updateDockHeightVariable(value) {
+  const height = clampDockHeight(value);
+  appElement.style.setProperty("--dock-height", `${height}px`);
+  return height;
+}
+
+function applyDockHeight(value) {
+  layoutPrefs.dockHeight = updateDockHeightVariable(value);
+  return layoutPrefs.dockHeight;
+}
+
+function setDockCollapsed(collapsed, { persist = true } = {}) {
+  layoutPrefs.dockCollapsed = Boolean(collapsed);
+  dockElement.classList.toggle("dock-collapsed", layoutPrefs.dockCollapsed);
+  dockCollapseButton.setAttribute(
+    "aria-expanded",
+    String(!layoutPrefs.dockCollapsed),
+  );
+  dockCollapseButton.textContent = layoutPrefs.dockCollapsed ? "▸" : "▾";
+  dockCollapseButton.title = layoutPrefs.dockCollapsed
+    ? "展开底部面板"
+    : "折叠底部面板";
+  dockCollapseButton.setAttribute("aria-label", dockCollapseButton.title);
+  if (persist) saveLayoutPreferences();
+}
+
+function showDockPanel(panelId) {
+  if (panelId === "code-modal" && !codeModalOpen) return;
+  for (const id of DOCK_PANEL_IDS) {
+    const panel = document.getElementById(id);
+    if (panel) panel.hidden = id !== panelId;
+  }
+  codeModal.hidden = panelId !== "code-modal";
+  for (const tab of dockTabs) {
+    const active = tab.dataset.dockTarget === panelId;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  }
+}
+
+function focusDockPanel(panelId) {
+  if (panelId === "code-modal" && !codeModalOpen) return;
+  if (panelId !== "code-modal" && codeModalOpen) {
+    codeModalOpen = false;
+    codegenResult = null;
+    for (const element of codeLineElements) {
+      element.classList.remove("highlight-line");
+    }
+  }
+  setDockCollapsed(false);
+  showDockPanel(panelId);
+}
+
+function isCompactLayout() {
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia("(max-width: 900px)").matches;
+  }
+  return (window.innerWidth || 1366) <= 900;
+}
+
+function syncPaneToggleState() {
+  const compact = isCompactLayout();
+  const paletteVisible = compact
+    ? appElement.classList.contains("palette-open")
+    : !appElement.classList.contains("palette-collapsed");
+  const inspectorVisible = compact
+    ? appElement.classList.contains("inspector-open")
+    : !appElement.classList.contains("inspector-collapsed");
+  paletteToggleButton.setAttribute("aria-expanded", String(paletteVisible));
+  paletteToggleButton.title = paletteVisible ? "隐藏节点库" : "显示节点库";
+  inspectorToggleButton.setAttribute(
+    "aria-expanded",
+    String(inspectorVisible),
+  );
+  inspectorToggleButton.title = inspectorVisible
+    ? "隐藏属性面板"
+    : "显示属性面板";
+}
+
+function setPaneCollapsed(kind, collapsed, { persist = true } = {}) {
+  const isPalette = kind === "palette";
+  appElement.classList.toggle(
+    isPalette ? "palette-collapsed" : "inspector-collapsed",
+    Boolean(collapsed),
+  );
+  if (isPalette) layoutPrefs.paletteCollapsed = Boolean(collapsed);
+  else layoutPrefs.inspectorCollapsed = Boolean(collapsed);
+  if (persist) saveLayoutPreferences();
+  syncPaneToggleState();
+}
+
+function togglePane(kind) {
+  if (isCompactLayout()) {
+    const openClass = kind === "palette" ? "palette-open" : "inspector-open";
+    const otherOpenClass =
+      kind === "palette" ? "inspector-open" : "palette-open";
+    const willOpen = !appElement.classList.contains(openClass);
+    appElement.classList.remove(otherOpenClass);
+    appElement.classList.toggle(openClass, willOpen);
+    syncPaneToggleState();
+    return;
+  }
+  appElement.classList.remove("palette-open", "inspector-open");
+  const collapsedClass =
+    kind === "palette" ? "palette-collapsed" : "inspector-collapsed";
+  setPaneCollapsed(kind, !appElement.classList.contains(collapsedClass));
+}
+
+function collapsePane(kind) {
+  if (isCompactLayout()) {
+    appElement.classList.remove(
+      kind === "palette" ? "palette-open" : "inspector-open",
+    );
+    syncPaneToggleState();
+    return;
+  }
+  setPaneCollapsed(kind, true);
+}
+
+function getMenuTrigger(menu) {
+  return menu.querySelector(".menubar-trigger");
+}
+
+function getMenuDropdown(menu) {
+  return menu.querySelector(".menu-dropdown");
+}
+
+function getMenuItems(dropdown) {
+  return [...dropdown.querySelectorAll('[role="menuitem"]')].filter(
+    (item) => !item.hidden && !item.disabled,
+  );
+}
+
+function getOpenMenu() {
+  return menuEntries.find((menu) => menu.classList.contains("open")) || null;
+}
+
+function closeAllMenus({ restoreFocus = false } = {}) {
+  let triggerToRestore = null;
+  for (const menu of menuEntries) {
+    if (menu.classList.contains("open")) {
+      triggerToRestore = getMenuTrigger(menu);
+      menu.classList.remove("open");
+    }
+    const dropdown = getMenuDropdown(menu);
+    if (dropdown) dropdown.hidden = true;
+    const trigger = getMenuTrigger(menu);
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+  }
+  if (restoreFocus && triggerToRestore) triggerToRestore.focus();
+}
+
+function openMenu(menu, { focusFirst = false } = {}) {
+  const trigger = getMenuTrigger(menu);
+  const dropdown = getMenuDropdown(menu);
+  if (!trigger || !dropdown) return;
+  closeAllMenus();
+  menu.classList.add("open");
+  dropdown.hidden = false;
+  trigger.setAttribute("aria-expanded", "true");
+  if (focusFirst) {
+    const first = getMenuItems(dropdown)[0];
+    if (first) first.focus();
+  }
+}
+
+function focusAdjacentMenu(menu, offset, { focusFirst = false } = {}) {
+  const index = menuEntries.indexOf(menu);
+  if (index < 0) return;
+  const nextMenu =
+    menuEntries[(index + offset + menuEntries.length) % menuEntries.length];
+  openMenu(nextMenu, { focusFirst });
+  if (!focusFirst) {
+    const nextTrigger = getMenuTrigger(nextMenu);
+    if (nextTrigger) nextTrigger.focus();
+  }
+}
+
+function openAboutDialog() {
+  const aboutMode = document.getElementById("about-mode");
+  if (aboutMode) {
+    aboutMode.textContent = (MODE_META[appMode] || MODE_META.standard).label;
+  }
+  aboutReturnFocus = document.activeElement;
+  aboutModal.hidden = false;
+  aboutCloseButton.focus();
+}
+
+function closeAboutDialog() {
+  if (aboutModal.hidden) return;
+  aboutModal.hidden = true;
+  if (
+    aboutReturnFocus &&
+    typeof aboutReturnFocus.focus === "function" &&
+    (!document.contains || document.contains(aboutReturnFocus))
+  ) {
+    aboutReturnFocus.focus();
+  }
+  aboutReturnFocus = null;
+}
+
+function runMenuAction(action) {
+  switch (action) {
+    case "toggle-palette":
+      togglePane("palette");
+      break;
+    case "toggle-inspector":
+      togglePane("inspector");
+      break;
+    case "toggle-dock":
+      setDockCollapsed(!dockElement.classList.contains("dock-collapsed"));
+      break;
+    case "open-theme-market":
+      openSettings("themes");
+      break;
+    case "show-about":
+      openAboutDialog();
+      break;
+  }
+}
+
+for (const menu of menuEntries) {
+  const trigger = getMenuTrigger(menu);
+  const dropdown = getMenuDropdown(menu);
+  if (!trigger || !dropdown) continue;
+
+  trigger.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (menu.classList.contains("open")) closeAllMenus();
+    else openMenu(menu);
+  });
+
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      event.stopPropagation();
+      openMenu(menu, { focusFirst: true });
+    } else if (event.key === "Escape" && menu.classList.contains("open")) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAllMenus({ restoreFocus: true });
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      event.stopPropagation();
+      focusAdjacentMenu(menu, event.key === "ArrowRight" ? 1 : -1);
+    }
+  });
+
+  menu.addEventListener("mouseenter", () => {
+    if (!getOpenMenu() || menu.classList.contains("open")) return;
+    openMenu(menu);
+  });
+
+  dropdown.addEventListener("click", (event) => {
+    const item = event.target.closest('[role="menuitem"]');
+    if (!item || !dropdown.contains(item) || item.hidden) return;
+    const command = item.getAttribute("data-command");
+    const action = item.getAttribute("data-action");
+    if (!command && !action) {
+      closeAllMenus();
+      return;
+    }
+    event.preventDefault();
+    closeAllMenus({ restoreFocus: true });
+    if (command) {
+      const target = document.getElementById(command);
+      if (target) target.click();
+    } else {
+      runMenuAction(action);
+    }
+  });
+
+  dropdown.addEventListener("keydown", (event) => {
+    const items = getMenuItems(dropdown);
+    if (!items.length) return;
+    const currentIndex = items.indexOf(document.activeElement);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const start =
+        currentIndex < 0 ? (direction > 0 ? -1 : items.length) : currentIndex;
+      items[(start + direction + items.length) % items.length].focus();
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      event.stopPropagation();
+      items[event.key === "Home" ? 0 : items.length - 1].focus();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeAllMenus({ restoreFocus: true });
+    } else if (event.key === "Tab") {
+      closeAllMenus();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      event.stopPropagation();
+      focusAdjacentMenu(menu, event.key === "ArrowRight" ? 1 : -1, {
+        focusFirst: true,
+      });
+    }
+  });
+}
+
+document.addEventListener("click", (event) => {
+  if (event.target && event.target.closest && event.target.closest("#menubar .menu")) {
+    return;
+  }
+  closeAllMenus();
+});
+
+window.addEventListener("blur", () => {
+  closeAllMenus();
+});
+
+aboutCloseButton.addEventListener("click", closeAboutDialog);
+aboutModal.addEventListener("click", (event) => {
+  if (event.target === aboutModal) closeAboutDialog();
+});
+
+dockCollapseButton.addEventListener("click", () => {
+  setDockCollapsed(!dockElement.classList.contains("dock-collapsed"));
+});
+
+for (const tab of dockTabs) {
+  tab.addEventListener("click", () => {
+    const target = tab.dataset.dockTarget;
+    if (target === "code-modal") {
+      if (!codeModalOpen) openCodeModal();
+      else focusDockPanel("code-modal");
+    } else {
+      focusDockPanel(target);
+    }
+  });
+  tab.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    let index = dockTabs.indexOf(tab);
+    if (event.key === "ArrowLeft") index -= 1;
+    else if (event.key === "ArrowRight") index += 1;
+    else if (event.key === "Home") index = 0;
+    else index = dockTabs.length - 1;
+    index = (index + dockTabs.length) % dockTabs.length;
+    dockTabs[index].focus();
+    dockTabs[index].click();
+  });
+}
+
+dockResizeHandle.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0 || layoutPrefs.dockCollapsed) return;
+  event.preventDefault();
+  const startY = event.clientY;
+  const startHeight =
+    dockElement.getBoundingClientRect().height || layoutPrefs.dockHeight;
+  let latestHeight = layoutPrefs.dockHeight;
+  const onPointerMove = (moveEvent) => {
+    latestHeight = updateDockHeightVariable(
+      startHeight + (startY - moveEvent.clientY),
+    );
+  };
+  const finish = () => {
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
+    window.removeEventListener("blur", finish);
+    document.body.classList.remove("dock-resizing");
+    layoutPrefs.dockHeight = latestHeight;
+    saveLayoutPreferences();
+  };
+  document.body.classList.add("dock-resizing");
+  window.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+  window.addEventListener("blur", finish);
+});
+
+dockResizeHandle.addEventListener("keydown", (event) => {
+  let nextHeight = null;
+  if (event.key === "ArrowUp") {
+    nextHeight = layoutPrefs.dockHeight + (event.shiftKey ? 40 : 16);
+  } else if (event.key === "ArrowDown") {
+    nextHeight = layoutPrefs.dockHeight - (event.shiftKey ? 40 : 16);
+  } else if (event.key === "Home") {
+    nextHeight = MIN_DOCK_HEIGHT;
+  } else if (event.key === "End") {
+    nextHeight = clampDockHeight(Number.MAX_SAFE_INTEGER);
+  }
+  if (nextHeight === null) return;
+  event.preventDefault();
+  applyDockHeight(nextHeight);
+  saveLayoutPreferences();
+});
+
+dockResizeHandle.addEventListener("dblclick", () => {
+  applyDockHeight(DEFAULT_DOCK_HEIGHT);
+  saveLayoutPreferences();
+});
+
+paletteToggleButton.addEventListener("click", () => togglePane("palette"));
+inspectorToggleButton.addEventListener("click", () => togglePane("inspector"));
+paletteCollapseButton.addEventListener("click", () => collapsePane("palette"));
+inspectorCollapseButton.addEventListener("click", () => collapsePane("inspector"));
+validateButton.addEventListener("click", () => {
+  validateFlow().catch((error) => {
+    console.error("[CSGL] validateFlow 未捕获异常", error);
+  });
+});
+
+window.addEventListener("resize", () => {
+  updateDockHeightVariable(layoutPrefs.dockHeight);
+  if (!isCompactLayout()) {
+    appElement.classList.remove("palette-open", "inspector-open");
+  }
+  syncPaneToggleState();
+});
+
+paletteToggleButton.setAttribute("aria-controls", "palette");
+inspectorToggleButton.setAttribute("aria-controls", "inspector");
+appElement.classList.toggle(
+  "palette-collapsed",
+  Boolean(layoutPrefs.paletteCollapsed),
+);
+appElement.classList.toggle(
+  "inspector-collapsed",
+  Boolean(layoutPrefs.inspectorCollapsed),
+);
+updateDockHeightVariable(layoutPrefs.dockHeight);
+setDockCollapsed(Boolean(layoutPrefs.dockCollapsed), { persist: false });
+syncPaneToggleState();
 
 registerCoreSettings();
 settingsValues = loadSettings();

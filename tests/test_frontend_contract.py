@@ -1,7 +1,9 @@
-"""前端节点库与版本能力矩阵的静态契约。"""
+"""前端节点库、经典布局与主题/设置运行时的契约。"""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -59,14 +61,32 @@ def test_no_native_prompt() -> None:
 
 
 def test_theme_system() -> None:
-    """四个主题、默认映射与主题选择控件都存在。"""
-    for theme in ("candy", "classroom", "dark", "high-contrast"):
+    """旧主题保留，devcpp 成为三版本默认主题。"""
+    for theme in ("devcpp", "candy", "classroom", "dark", "high-contrast"):
         assert f'[data-theme="{theme}"]' in _CSS
     assert 'id="theme-select"' in _HTML
-    assert 'edu: "classroom"' in _APP
-    assert 'standard: "candy"' in _APP
-    assert 'experimental: "dark"' in _APP
+    assert 'const DEFAULT_THEME = {\n  standard: "devcpp",\n  edu: "devcpp",\n  experimental: "devcpp",\n};' in _APP
+    assert 'makeTheme("devcpp", "Dev-C++ 经典"' in _APP
     assert "localStorage.setItem(\"csgl-theme\"" in _APP
+    for variable in (
+        "--bevel-light", "--bevel-shadow", "--bevel-dark", "--bevel-darker",
+        "--menu-highlight", "--menu-highlight-text", "--ui-font-family",
+        "--ui-font-size", "--code-font-family", "--code-keyword",
+        "--code-string", "--code-comment",
+    ):
+        assert variable in _CSS
+
+    theme_start = _APP.index('makeTheme("devcpp"')
+    theme_block = _APP[theme_start:_APP.index('makeTheme("candy"', theme_start)]
+    for color in (
+        '"--bg": "#ffffff"', '"--panel-bg": "#f0f0f0"', '"--text": "#000000"',
+        '"--node-selected": "#0a246a"', '"--code-bg": "#ffffff"',
+        '"--code-text": "#000000"', '"--code-highlight": "#cce4ff"',
+    ):
+        assert color in theme_block
+    assert 'apply: (value) => {\n      if (value) applyTheme(value, true);\n    },' in _APP
+    assert 'setSetting("appearance.theme", themeSelect.value)' in _APP
+    assert 'localStorage.setItem("csgl-theme", theme.id)' in _APP
 
 
 def test_settings_and_theme_market_hooks() -> None:
@@ -75,7 +95,7 @@ def test_settings_and_theme_market_hooks() -> None:
     assert "SETTINGS_SCHEMA" in _APP
     assert "renderSettings" in _APP
     assert "renderThemeMarket" in _APP
-    assert _APP.count("makeTheme(") >= 13
+    assert _APP.count("makeTheme(") >= 14
     for variable in (
         "--bg", "--panel-bg", "--text", "--muted", "--border", "--grid",
         "--node-bg", "--node-text", "--node-border", "--node-selected",
@@ -100,18 +120,75 @@ def test_v05_engineering_hooks() -> None:
     assert "addErrorEntry" in _APP
 
 
-def test_ide_layout_hooks() -> None:
-    """顶部工具栏、状态栏、抽屉式代码预览与标签页都存在。"""
+def test_classic_ide_layout_hooks() -> None:
+    """Dev-C++ 风格布局的菜单、工具栏、三栏、底部 Tab 与状态栏钩子。"""
     for element_id in (
-        "toolbar",
-        "status-bar",
-        "theme-select",
-        "toggle-palette",
-        "toggle-inspector",
+        "menubar", "file-menu", "edit-menu", "view-menu", "run-menu",
+        "tools-menu", "settings-menu", "help-menu",
+        "toolbar", "new-button", "import-label", "export-button", "import-input",
+        "import-txt-button", "export-txt-button", "validate-button", "run-button",
+        "debug-run", "debug-stop", "code-button", "settings-button", "theme-select",
+        "mode-badge", "version-badge", "toggle-palette", "toggle-inspector",
+        "palette", "palette-collapse", "workspace", "editor-tabs", "canvas-wrap",
+        "canvas", "bottom-dock", "dock-resize-handle", "dock-collapse", "dock-body",
+        "panel-output", "panel-errors", "panel-debug", "code-modal",
+        "inspector", "inspector-collapse", "panel-props", "panel-files",
+        "delete-node-button", "status-bar", "status-mode", "status-selection",
+        "status-debug", "status-zoom", "status-version", "status-ci",
     ):
         assert f'id="{element_id}"' in _HTML
+    for label in ("文件", "编辑", "查看", "运行", "工具", "设置", "帮助"):
+        assert f">{label}</button>" in _HTML
+    for action in ("新建", "打开", "保存", "导入", "导出", "校验", "运行", "调试运行", "停止", "生成代码", "主题"):
+        assert f"<span>{action}</span>" in _HTML or f">{action}</label>" in _HTML
+    for section in ("basics", "io", "operators", "functions", "experimental"):
+        assert f'data-section="{section}"' in _HTML
+    for target in ("panel-output", "panel-errors", "panel-debug", "code-modal"):
+        assert f'data-dock-target="{target}"' in _HTML
+    assert 'role="menubar"' in _HTML
+    assert "flow.snack" in _HTML
+    for hook in (
+        "#menubar", "#toolbar", "#palette", "#workspace", "#bottom-dock",
+        "#inspector", "#status-bar", ".menubar-trigger", ".toolbar-field",
+        ".file-label", ".palette-section", ".dock-tab", ".property-group",
+    ):
+        assert hook in _CSS
     assert '<aside id="code-modal" class="code-drawer"' in _HTML
     assert "inspector-tab" in _HTML and "inspector-panel" in _HTML
+    assert "function showDockPanel" in _APP
+    assert "function addErrorEntry" in _APP
+    assert "function updateDebugPanel" in _APP
+    assert "function openCodeModal" in _APP
+    assert "function applyMode" in _APP
+    assert 'initTheme();' in _APP and 'applyMode();' in _APP
+
+
+def test_theme_runtime_dom_stub() -> None:
+    """用真实主题/设置函数 + 最小 DOM stub 验证默认主题、切换与持久化。"""
+    node = shutil.which("node")
+    assert node, "需要 Node.js 运行主题 DOM stub 运行时测试"
+    script = _ROOT / "tests" / "theme_dom_stub.mjs"
+    result = subprocess.run(
+        [node, str(script)],
+        cwd=str(_ROOT),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"theme DOM stub 测试失败（exit {result.returncode}）\n"
+        f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+    )
+    for name in (
+        "PASS testDefaultsInEveryMode",
+        "PASS testThemeSwitchAndPersistence",
+        "PASS testThemeCatalogAndVariables",
+        "PASS testSettingsRoundTrip",
+        "PASS testSettingsCorruptionAndVersionFallback",
+    ):
+        assert name in result.stdout
 
 
 def main() -> int:
@@ -124,7 +201,8 @@ def main() -> int:
         test_theme_system,
         test_settings_and_theme_market_hooks,
         test_v05_engineering_hooks,
-        test_ide_layout_hooks,
+        test_classic_ide_layout_hooks,
+        test_theme_runtime_dom_stub,
     ]
     for test in tests:
         test()

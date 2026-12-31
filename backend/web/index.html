@@ -8,39 +8,129 @@
 </head>
 <body>
   <div id="app">
-    <header id="toolbar">
+    <nav id="menubar" role="menubar" aria-label="主菜单">
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="file-menu">文件</button>
+        <div class="menu-dropdown" id="file-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-command="new-button"><span>新建</span></button>
+          <button type="button" role="menuitem" data-command="import-label"><span>打开 .snack…</span></button>
+          <button type="button" role="menuitem" data-command="export-button"><span>保存为 .snack…</span></button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" data-command="import-txt-button"><span>导入 .txt…</span></button>
+          <button type="button" role="menuitem" data-command="export-txt-button"><span>导出 .txt…</span></button>
+          <button type="button" role="menuitem" data-command="import-gral-button" data-requires="gral"><span>导入 .gral…</span></button>
+          <button type="button" role="menuitem" data-command="export-gral-button" data-requires="gral"><span>导出 .gral…</span></button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" data-command="sample-button"><span>载入成绩示例</span></button>
+          <button type="button" role="menuitem" data-command="clear-button"><span>清空画布</span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="edit-menu">编辑</button>
+        <div class="menu-dropdown" id="edit-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-command="undo-button"><span>撤销</span><kbd>Ctrl+Z</kbd></button>
+          <button type="button" role="menuitem" data-command="redo-button"><span>重做</span><kbd>Ctrl+Y</kbd></button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" data-command="delete-node-button"><span>删除选中项</span><kbd>Delete</kbd></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="view-menu">查看</button>
+        <div class="menu-dropdown" id="view-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="toggle-palette"><span>节点库</span></button>
+          <button type="button" role="menuitem" data-action="toggle-inspector"><span>属性面板</span></button>
+          <button type="button" role="menuitem" data-action="toggle-dock"><span>底部输出面板</span></button>
+          <button type="button" role="menuitem" data-command="code-button"><span>生成代码预览</span></button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" data-command="zoom-in"><span>放大</span></button>
+          <button type="button" role="menuitem" data-command="zoom-out"><span>缩小</span></button>
+          <button type="button" role="menuitem" data-command="zoom-fit"><span>适应内容</span></button>
+          <button type="button" role="menuitem" data-command="zoom-reset"><span>重置视图</span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="run-menu">运行</button>
+        <div class="menu-dropdown" id="run-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-command="validate-button"><span>校验流程</span></button>
+          <button type="button" role="menuitem" data-command="run-button"><span>运行</span></button>
+          <button type="button" role="menuitem" data-command="code-button"><span>生成代码预览</span></button>
+          <div class="menu-separator" role="separator"></div>
+          <button type="button" role="menuitem" data-command="debug-run"><span>调试运行</span></button>
+          <button type="button" role="menuitem" data-command="debug-stop"><span>停止调试</span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="tools-menu">工具</button>
+        <div class="menu-dropdown" id="tools-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-command="settings-button"><span>设置…</span></button>
+          <button type="button" role="menuitem" data-action="open-theme-market"><span>外观市场…</span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="settings-menu">设置</button>
+        <div class="menu-dropdown" id="settings-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-command="settings-button"><span>界面设置…</span></button>
+          <button type="button" role="menuitem" data-action="open-theme-market"><span>主题与外观…</span></button>
+        </div>
+      </div>
+      <div class="menu">
+        <button class="menubar-trigger" type="button" role="menuitem" aria-haspopup="true" aria-expanded="false" data-menu="help-menu">帮助</button>
+        <div class="menu-dropdown" id="help-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-action="show-about"><span>关于 CSGL…</span></button>
+          <a role="menuitem" href="https://github.com/Lyuz2222/CSGL" target="_blank" rel="noopener noreferrer"><span>GitHub 仓库</span><span aria-hidden="true">↗</span></a>
+          <div class="menu-separator" role="separator"></div>
+          <p class="menu-note">Ctrl+Z 撤销 · Ctrl+Y 重做 · Delete 删除选中项</p>
+        </div>
+      </div>
+    </nav>
+
+    <header id="toolbar" role="toolbar" aria-label="常用操作">
       <div class="toolbar-group">
-        <button id="new-button">新建</button>
-        <button id="undo-button" title="撤销 (Ctrl+Z)">↶</button>
-        <button id="redo-button" title="重做 (Ctrl+Y)">↷</button>
-        <button id="export-button">导出 .snack</button>
-        <label id="import-label" class="file-label" for="import-input">导入 .snack</label>
+        <button id="new-button" class="tool-button" type="button" title="新建空白流程"><span class="tool-icon" aria-hidden="true">▢</span><span>新建</span></button>
+        <label id="import-label" class="file-label tool-button" for="import-input" title="打开 .snack 流程文件"><span class="tool-icon" aria-hidden="true">▤</span><span>打开</span></label>
         <input id="import-input" type="file" accept=".snack,.json,application/json" hidden>
+        <button id="export-button" class="tool-button" type="button" title="保存为 .snack 流程文件"><span class="tool-icon" aria-hidden="true">▥</span><span>保存</span></button>
       </div>
 
       <div class="toolbar-group">
-        <button id="run-button" class="primary">运行</button>
-        <button id="debug-run">调试运行</button>
-        <button id="debug-stop" class="danger">停止</button>
+        <button id="redo-button" class="tool-button icon-only" type="button" title="重做 (Ctrl+Y)" aria-label="重做"><span class="tool-icon" aria-hidden="true">↷</span></button>
+        <button id="undo-button" class="tool-button icon-only" type="button" title="撤销 (Ctrl+Z)" aria-label="撤销"><span class="tool-icon" aria-hidden="true">↶</span></button>
       </div>
 
       <div class="toolbar-group">
-        <button id="code-button">查看生成代码</button>
-        <select id="theme-select" title="美术风格"></select>
-        <button id="settings-button" title="设置与外观市场">⚙ 设置</button>
+        <button id="import-txt-button" class="tool-button" type="button" title="从 TXT 导入流程"><span class="tool-icon" aria-hidden="true">↥</span><span>导入</span></button>
+        <button id="export-txt-button" class="tool-button" type="button" title="导出流程为 TXT"><span class="tool-icon" aria-hidden="true">↧</span><span>导出</span></button>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="validate-button" class="tool-button" type="button" title="仅校验流程并生成代码，不执行"><span class="tool-icon" aria-hidden="true">✓</span><span>校验</span></button>
+        <button id="run-button" class="tool-button primary" type="button" title="运行流程"><span class="tool-icon" aria-hidden="true">▶</span><span>运行</span></button>
+        <button id="debug-run" class="tool-button" type="button" title="生成执行轨迹并逐步调试"><span class="tool-icon" aria-hidden="true">▶•</span><span>调试运行</span></button>
+        <button id="debug-stop" class="tool-button danger" type="button" title="停止调试"><span class="tool-icon" aria-hidden="true">■</span><span>停止</span></button>
+      </div>
+
+      <div class="toolbar-group">
+        <button id="code-button" class="tool-button" type="button" title="在底部面板查看生成的 Python 代码"><span class="tool-icon" aria-hidden="true">〈〉</span><span>生成代码</span></button>
+        <button id="settings-button" class="tool-button" type="button" title="设置与外观市场"><span class="tool-icon" aria-hidden="true">⚙</span><span>设置</span></button>
+        <label class="toolbar-field" for="theme-select">主题</label>
+        <select id="theme-select" title="美术风格与主题"></select>
       </div>
 
       <div class="toolbar-spacer"></div>
+      <span id="version-badge" class="version-badge" title="CSGL 版本">v0.6.0</span>
       <div id="mode-badge" class="mode-badge" hidden></div>
-      <button id="toggle-palette" class="icon-button" title="节点库">☰</button>
-      <button id="toggle-inspector" class="icon-button" title="属性面板">⚙</button>
+      <button id="toggle-palette" class="tool-button icon-only" type="button" title="显示/隐藏节点库" aria-label="显示或隐藏节点库"><span class="tool-icon" aria-hidden="true">☰</span></button>
+      <button id="toggle-inspector" class="tool-button icon-only" type="button" title="显示/隐藏属性面板" aria-label="显示或隐藏属性面板"><span class="tool-icon" aria-hidden="true">☷</span></button>
     </header>
 
-    <aside id="palette">
-      <h1>CSGL</h1>
-      <p class="hint">点击节点类型，再点击画布放置</p>
+    <aside id="palette" aria-label="节点库">
+      <div class="pane-header">
+        <span class="pane-title">节点库</span>
+        <button id="palette-collapse" class="pane-collapse" type="button" title="折叠节点库">×</button>
+      </div>
+      <p class="hint palette-hint">点击节点类型，再点击画布放置。</p>
 
-      <details class="palette-section" open>
+      <details class="palette-section" data-section="basics" open>
         <summary>基础</summary>
         <div class="palette-group">
           <button class="palette-item" data-type="start">开始</button>
@@ -53,18 +143,24 @@
         </div>
       </details>
 
-      <details class="palette-section" open>
-        <summary>输入输出与数据</summary>
+      <details class="palette-section" data-section="io" open>
+        <summary>输入输出</summary>
         <div class="palette-group">
           <button class="palette-item" data-type="input">输入</button>
           <button class="palette-item" data-type="call">调用</button>
+        </div>
+      </details>
+
+      <details class="palette-section" data-section="operators" open>
+        <summary>运算与列表</summary>
+        <div class="palette-group">
           <button class="palette-item" data-type="math">运算</button>
           <button class="palette-item" data-type="list_append">列表追加</button>
           <button class="palette-item" data-type="list_get">列表取值</button>
         </div>
       </details>
 
-      <details class="palette-section">
+      <details class="palette-section" data-section="functions" data-requires="function">
         <summary>自定义函数</summary>
         <div class="palette-group">
           <button class="palette-item" data-type="func_def" data-requires="function">函数定义</button>
@@ -73,7 +169,7 @@
         </div>
       </details>
 
-      <details class="palette-section">
+      <details class="palette-section" data-section="experimental" data-requires="experimental">
         <summary>实验节点</summary>
         <div class="palette-group">
           <button class="palette-item experimental" data-type="for_range" data-requires="experimental">计数循环</button>
@@ -97,92 +193,135 @@
       </details>
     </aside>
 
-    <main id="canvas-wrap">
-      <div id="placement-hint" class="placement-hint" hidden></div>
-      <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
-      <div id="canvas-hint">点击节点选中 · 空白处拖动平移 · 滚轮缩放 · 从节点边框拖出连线 · 双击节点编辑</div>
-      <div id="zoom-controls">
-        <button id="zoom-out" title="缩小">−</button>
-        <button id="zoom-reset" title="重置视图">100%</button>
-        <button id="zoom-in" title="放大">+</button>
-        <button id="zoom-fit" title="适应内容">适应内容</button>
+    <section id="workspace" aria-label="流程编辑区">
+      <div id="editor-tabs" class="editor-tabs" role="tablist" aria-label="编辑器标签">
+        <button class="editor-tab active" type="button" role="tab" aria-selected="true">flow.snack <span class="editor-tab-sep">/</span> 画布</button>
+        <span class="editor-tabs-hint">固定排版画布 · SVG</span>
       </div>
-    </main>
 
-    <aside id="inspector">
+      <main id="canvas-wrap" aria-label="流程画布">
+        <div id="placement-hint" class="placement-hint" hidden></div>
+        <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="canvas-hint">点击节点选中 · 空白处拖动平移 · 滚轮缩放 · 从节点边框拖出连线 · 双击节点编辑</div>
+        <div id="zoom-controls">
+          <button id="zoom-out" type="button" title="缩小">−</button>
+          <button id="zoom-reset" type="button" title="重置视图">100%</button>
+          <button id="zoom-in" type="button" title="放大">+</button>
+          <button id="zoom-fit" type="button" title="适应内容">适应内容</button>
+        </div>
+      </main>
+
+      <section id="bottom-dock" class="bottom-dock" aria-label="输出面板">
+        <div id="dock-resize-handle" class="dock-resize-handle" role="separator" aria-orientation="horizontal" aria-label="拖动调整底部面板高度" tabindex="0" title="拖动调整高度；双击恢复默认"></div>
+        <div class="dock-tabs" role="tablist" aria-label="底部面板标签">
+          <button class="dock-tab active" type="button" role="tab" aria-selected="true" data-dock-target="panel-output">输出</button>
+          <button class="dock-tab" type="button" role="tab" aria-selected="false" data-dock-target="panel-errors">错误列表 <span id="error-count" class="dock-count" hidden>0</span></button>
+          <button class="dock-tab" type="button" role="tab" aria-selected="false" data-dock-target="panel-debug">调试 / 变量监视</button>
+          <button class="dock-tab" type="button" role="tab" aria-selected="false" data-dock-target="code-modal">生成代码预览</button>
+          <span class="dock-tabs-spacer"></span>
+          <button id="dock-collapse" class="dock-collapse" type="button" title="折叠/展开底部面板" aria-expanded="true">▾</button>
+        </div>
+
+        <div id="dock-body" class="dock-body">
+          <div id="panel-output" class="dock-panel dock-panel-output" role="tabpanel">
+            <div id="error-box" class="error" hidden></div>
+            <pre id="output-box" class="output">就绪。点击「运行」执行流程，或「校验」仅检查流程并生成代码。</pre>
+          </div>
+
+          <div id="panel-errors" class="dock-panel" role="tabpanel" hidden>
+            <div class="dock-panel-head">
+              <h2>错误列表</h2>
+              <button id="clear-errors-button" type="button">清空错误</button>
+            </div>
+            <div id="error-list" class="error-list"></div>
+          </div>
+
+          <div id="panel-debug" class="dock-panel" role="tabpanel" hidden>
+            <div class="dock-panel-head">
+              <h2>调试 / 变量监视</h2>
+              <div class="debug-controls">
+                <button id="debug-prev" type="button">上一步</button>
+                <button id="debug-next" type="button">下一步</button>
+                <button id="debug-play" type="button">播放</button>
+              </div>
+              <div class="debug-summary">
+                <span id="debug-status" class="hint">未开始调试</span>
+                <span id="debug-node" class="hint"></span>
+              </div>
+            </div>
+            <div class="debug-vars-wrap">
+              <table id="debug-vars" class="debug-vars"></table>
+            </div>
+          </div>
+
+          <aside id="code-modal" class="code-drawer" hidden aria-labelledby="code-modal-title">
+            <div class="drawer-header">
+              <h2 id="code-modal-title">生成的 Python 代码</h2>
+              <button id="code-close" class="modal-close" type="button" title="关闭">×</button>
+            </div>
+            <pre id="code-view" class="code-view"><code id="code-lines" class="code-lines"></code></pre>
+            <p class="hint">点击画布节点高亮对应代码行；空白处清除高亮；按 Esc 切回输出面板。</p>
+          </aside>
+        </div>
+      </section>
+    </section>
+
+    <aside id="inspector" aria-label="属性面板">
+      <div class="pane-header">
+        <span class="pane-title">属性</span>
+        <button id="inspector-collapse" class="pane-collapse" type="button" title="折叠属性面板">×</button>
+      </div>
       <nav class="inspector-tabs">
-        <button class="inspector-tab active" data-panel="panel-props">属性</button>
-        <button class="inspector-tab" data-panel="panel-debug">调试</button>
-        <button class="inspector-tab" data-panel="panel-errors">错误</button>
-        <button class="inspector-tab" data-panel="panel-files">文件</button>
+        <button class="inspector-tab active" type="button" data-panel="panel-props">属性</button>
+        <button class="inspector-tab" type="button" data-panel="panel-files">文件</button>
       </nav>
 
       <div id="panel-props" class="inspector-panel">
-        <section>
-          <h2>属性</h2>
+        <fieldset class="property-group">
+          <legend>流程元素</legend>
           <div id="node-inspector" class="muted">未选中节点</div>
-          <button id="delete-node-button" class="danger">删除选中节点</button>
-        </section>
-        <section>
+          <div class="property-actions">
+            <button id="delete-node-button" class="danger" type="button">删除选中节点</button>
+          </div>
+        </fieldset>
+        <fieldset class="property-group">
+          <legend>画布编辑</legend>
           <label class="snap-toggle">
             <input id="snapToggle" type="checkbox" checked>
             启用磁吸吸附
           </label>
-        </section>
-      </div>
-
-      <div id="panel-debug" class="inspector-panel" hidden>
-        <section class="debug-panel">
-          <h2>调试</h2>
-          <div class="debug-controls">
-            <button id="debug-prev">上一步</button>
-            <button id="debug-next">下一步</button>
-            <button id="debug-play">播放</button>
-          </div>
-          <div id="debug-status" class="hint">未开始调试</div>
-          <div id="debug-node" class="hint"></div>
-          <div class="debug-vars-wrap">
-            <table id="debug-vars" class="debug-vars"></table>
-          </div>
-        </section>
-        <section>
-          <h2>运行输出</h2>
-          <div id="error-box" class="error" hidden></div>
-          <pre id="output-box" class="output"></pre>
-        </section>
-      </div>
-
-      <div id="panel-errors" class="inspector-panel" hidden>
-        <section>
-          <h2>错误列表</h2>
-          <button id="clear-errors-button">清空错误</button>
-          <div id="error-list" class="error-list"></div>
-        </section>
+        </fieldset>
       </div>
 
       <div id="panel-files" class="inspector-panel" hidden>
-        <section class="io">
-          <h2>最近文件</h2>
+        <fieldset class="property-group">
+          <legend>最近文件</legend>
           <div id="recent-files" class="recent-files"></div>
-          <button id="clear-recent-button">清空最近文件</button>
-        </section>
-        <section class="io">
-          <h2>文件</h2>
-          <button id="export-txt-button">导出 .txt</button>
-          <button id="import-txt-button">导入 .txt</button>
-          <button id="export-gral-button" data-requires="gral">导出 .gral</button>
-          <button id="import-gral-button" data-requires="gral">导入 .gral</button>
-          <button id="sample-button">载入成绩示例</button>
-          <button id="clear-button" class="danger">清空画布</button>
-        </section>
+          <button id="clear-recent-button" type="button">清空最近文件</button>
+        </fieldset>
+        <fieldset class="property-group">
+          <legend>当前流程</legend>
+          <div class="property-actions">
+            <button id="sample-button" type="button">载入成绩示例</button>
+            <button id="clear-button" class="danger" type="button">清空画布</button>
+          </div>
+          <div class="property-actions">
+            <button id="export-gral-button" type="button" data-requires="gral">导出 .gral</button>
+            <button id="import-gral-button" type="button" data-requires="gral">导入 .gral</button>
+          </div>
+          <p class="hint">TXT 和多格式导入导出已移至工具栏与「文件」菜单。</p>
+        </fieldset>
       </div>
     </aside>
 
-    <footer id="status-bar">
-      <span id="status-zoom">100%</span>
+    <footer id="status-bar" aria-label="状态栏">
+      <span id="status-mode" class="status-badge">标准版</span>
       <span id="status-selection">未选中</span>
-      <span id="status-mode">标准版</span>
       <span id="status-debug">调试：未开始</span>
+      <span id="status-zoom">100%</span>
+      <span class="status-spacer"></span>
+      <span id="status-version">CSGL v0.6.0</span>
+      <span id="status-ci" class="status-ci" title="CI 状态以 GitHub Actions 页面为准"><span class="status-led" aria-hidden="true"></span>CI 状态：见 GitHub Actions</span>
     </footer>
   </div>
 
@@ -200,8 +339,25 @@
       <p id="input-node" class="hint"></p>
       <input id="input-field" type="text" autocomplete="off">
       <div class="input-actions">
-        <button id="input-cancel">取消</button>
-        <button id="input-confirm" class="primary">确定</button>
+        <button id="input-cancel" type="button">取消</button>
+        <button id="input-confirm" class="primary" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="about-modal" class="input-modal" hidden>
+    <div class="input-dialog about-dialog" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <h2 id="about-title">关于 CSGL</h2>
+      <p>CSGL（休闲小零食通用语言）是面向程序设计入门的可视化流程图语言。</p>
+      <dl class="about-grid">
+        <dt>版本</dt><dd id="about-version">v0.6.0</dd>
+        <dt>发行模式</dt><dd id="about-mode">标准版</dd>
+        <dt>桌面框架</dt><dd>Tauri v2 + Python Sidecar</dd>
+        <dt>项目主页</dt><dd><a href="https://github.com/Lyuz2222/CSGL" target="_blank" rel="noopener noreferrer">github.com/Lyuz2222/CSGL</a></dd>
+      </dl>
+      <p class="hint">界面主题可在工具栏「主题」中切换；更多外观与设置请打开「设置 → 外观市场」。</p>
+      <div class="input-actions">
+        <button id="about-close" class="primary" type="button">关闭</button>
       </div>
     </div>
   </div>
@@ -213,8 +369,8 @@
     </div>
 
     <div class="settings-tabs">
-      <button id="settings-tab-config" class="active">设置</button>
-      <button id="settings-tab-themes">外观市场</button>
+      <button id="settings-tab-config" class="active" type="button">设置</button>
+      <button id="settings-tab-themes" type="button">外观市场</button>
     </div>
 
     <div id="settings-config-view" class="settings-view">
@@ -232,9 +388,9 @@
         <div id="settings-list" class="settings-list"></div>
       </div>
       <div class="settings-footer">
-        <button id="settings-reset">恢复默认</button>
-        <button id="settings-export">导出设置</button>
-        <button id="settings-import">导入设置</button>
+        <button id="settings-reset" type="button">恢复默认</button>
+        <button id="settings-export" type="button">导出设置</button>
+        <button id="settings-import" type="button">导入设置</button>
       </div>
     </div>
 
@@ -247,19 +403,10 @@
       </div>
       <div id="theme-grid" class="theme-grid"></div>
       <div class="settings-footer">
-        <button id="theme-import">导入主题 JSON</button>
-        <button id="theme-export">导出当前主题</button>
+        <button id="theme-import" type="button">导入主题 JSON</button>
+        <button id="theme-export" type="button">导出当前主题</button>
       </div>
     </div>
-  </aside>
-
-  <aside id="code-modal" class="code-drawer" hidden aria-labelledby="code-modal-title">
-    <div class="drawer-header">
-      <h2 id="code-modal-title">生成的 Python 代码</h2>
-      <button id="code-close" class="modal-close" type="button" title="关闭">×</button>
-    </div>
-    <pre id="code-view" class="code-view"><code id="code-lines" class="code-lines"></code></pre>
-    <p class="hint">点击画布节点高亮对应代码行；空白处清除高亮；按 Esc 或 × 关闭面板。</p>
   </aside>
 
   <script src="/app.js"></script>

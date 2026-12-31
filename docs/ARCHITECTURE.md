@@ -132,3 +132,15 @@ Tauri 侧：
 - HTTP：静态资源、`/api/run`、`/api/codegen`、CORS/Token。
 - 模式：`tests/test_modes.py`。
 - 验收：A1-A6。
+
+## 9. 前端布局与主题（v0.6.0）
+
+前端保持原生 HTML/CSS/JS + SVG，无框架依赖；实现仍集中在 `index.html`、`app.js`、`style.css`。
+
+- **经典 IDE 壳层**：`#app` 使用 CSS Grid 划分为 `#menubar`（文件/编辑/查看/运行/工具/设置/帮助）、`#toolbar`、左侧 `#palette`（节点库，分为基础/输入输出/运算与列表/自定义函数/实验节点五个可折叠分组）、中间 `#workspace`（`flow.snack / 画布` 标签与 `#canvas`）、右侧 `#inspector`（属性与删除节点/连接线）以及底部 `#status-bar`。
+- **底部停靠面板**：`#dock` 含“输出 / 错误列表 / 调试与变量监视 / 生成代码预览”四个 Tab，`#dock-resizer` 调整 `--dock-height`，`setDockCollapsed()` 切换 `dock-collapsed`。画布尺寸由 `resizeCanvas()` 重新同步，调试与错误列表不会盖住画布。
+- **代码预览**：`#code-modal` 保留原非模态代码抽屉与逐行 DOM 结构；可由工具栏/菜单在底部“生成代码预览”Tab 与独立代码抽屉之间切换。节点/代码行高亮仍走 `highlightNode` 与 `syncCodeHighlight`。
+- **主题系统**：`THEME_LIBRARY`（`app.js`）内置 16 套主题；三版本默认均为 `devcpp`。`applyTheme()` 写入 `<html data-theme>` 与完整 CSS 变量，`--ui-font-family`、`--ui-font-size` 全局作用于界面；用户选择写入 `localStorage["csgl-theme"]` 并优先于默认值。`renderThemeMarket()` 及主题 JSON 导入导出/自定义主题逻辑不变。
+- **经典样式与可读性**：`style.css` 为 `devcpp` 定义经典 Windows 灰（面板 `#F0F0F0`）、3D 边框、白色网格画布、等宽代码字体与语法颜色；其他主题只读取各自变量。颜色不写死进 JS，SVG 通过 CSS 类及 `var(--...)` 连接主题。界面默认字号 14px，节点/代码/状态栏均保持投影可读。
+- **不变量**：此版本没有修改 AST、codegen、`error_mapper`、`gral_adapter` 及其后端契约；三版本节点可见性与 L1 权限仍在 `applyMode()`/后端校验中执行。教育版隐藏自定义函数与实验节点，标准版允许自定义函数但不允许实验节点，实验版全部允许。
+- **测试**：`tests/test_frontend_contract.py` 验证经典布局 DOM 钩子、主题变量/默认值/持久化与真实函数；`tests/theme_dom_stub.mjs` 在 Node 内置 DOM/localStorage stub 中验证 16 主题、三模式默认、切换持久化、设置存取与损坏数据回退。

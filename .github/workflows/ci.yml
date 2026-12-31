@@ -5,10 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: "utf-8"
+
 jobs:
   python-tests:
     runs-on: windows-latest
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.10", "3.11"]
     steps:
@@ -22,13 +28,16 @@ jobs:
           python -m pip install lark
       - name: Check frontend syntax
         run: node --check backend/web/app.js
-      - name: Run test suite
-        run: |
-          python -m tests.test_acceptance
-          python -m tests.test_input_flow
-          python -m tests.test_functions_and_experimental
-          python -m tests.test_gral_adapter
-          python -m tests.test_frontend_contract
+      - name: Run acceptance tests
+        run: python -m tests.test_acceptance
+      - name: Run input tests
+        run: python -m tests.test_input_flow
+      - name: Run function and experimental node tests
+        run: python -m tests.test_functions_and_experimental
+      - name: Run Gral adapter tests
+        run: python -m tests.test_gral_adapter
+      - name: Run frontend contract tests
+        run: python -m tests.test_frontend_contract
 
   rust-check:
     runs-on: windows-latest
